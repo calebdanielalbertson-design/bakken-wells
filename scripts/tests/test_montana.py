@@ -192,3 +192,35 @@ class MontanaPagesTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MontanaRebuildTest(unittest.TestCase):
+    """A rebuild of the Montana index rewrites only the wells whose content changed (2026-11-28: the feed's build time in
+    every well.json made one rebuild write 29,104 KV keys for 7,689 changed wells)."""
+
+    def build(self, root: Path, name: str, change=None) -> dict:
+        index = json.loads(gzip.decompress((root / 'mt.json.gz').read_bytes()))
+        index['built'], index['generated'] = '2026-11-28', f'2026-11-28T0{len(name)}:00:00Z'   # a later rebuild
+        if change:
+            change(index)
+        (root / f'{name}.json.gz').write_bytes(gzip.compress(json.dumps(index).encode('utf-8')))
+        out = root / name
+        bwp.build(root / 'dmr', out, 'https://bakkensubsurface.com/wells', layout='site', montana=root / f'{name}.json.gz',
+                  data=root / 'dmr' / 'well-index-data.json.gz', production=root / 'dmr' / 'well-production.json.gz')
+        return {p.relative_to(out).as_posix(): p.read_bytes() for p in out.glob('25-*/*')}
+
+    def test_only_changed_wells_are_rewritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture.write_fixture(root / 'dmr', wells=60)
+            montana_fixture(root / 'mt.json.gz')
+            first = self.build(root, 'a')
+            again = self.build(root, 'bb')
+            self.assertEqual(sorted(k for k in first if first[k] != again.get(k)), [], 'a rebuild with nothing new rewrites no Montana file')
+
+            def one_well(index):
+                well = next(w for w in index['wells'] if w['api'] == '2508322812')
+                well['completion']['sand'] = 31000
+            changed = self.build(root, 'ccc', one_well)
+            self.assertEqual(sorted(k for k in first if first[k] != changed.get(k)),
+                             ['25-083-22812/index.html', '25-083-22812/well.json'], 'a change to one well rewrites that well only')
