@@ -35,7 +35,8 @@ def montana_fixture(path: Path):
                             'v': {'oil': [900, None, 800, 0], 'water': [300, None, 280, 0], 'gas': [500, None, 450, 0], 'days': [31, None, 31, 0]}},
              'completion': {'page': 2, 'reports': 1, 'completed': '2010-04-15',
                             'casing': [{'kind': 'surface', 'size': 9.625, 'top': None, 'bottom': 1454, 'weight': 36.0, 'grade': 'K-55'}],
-                            'intervals': [{'top': 10671, 'bottom': 14308, 'openHole': False}], 'stages': None, 'sand': 30000, 'water': None,
+                            'intervals': [{'top': 10671, 'bottom': 14308, 'openHole': False}],
+                            'treatments': [{'top': 10671, 'bottom': 14308, 'kind': 'acid and frac'}], 'stages': None, 'sand': 30000, 'water': None,
                             'test': {'oil': 93.0, 'gas': 50.0, 'water': 2.0, 'hours': 24.0}},
              'fracfocus': {'waterGallons': 618510, 'jobStart': '2012-03-09', 'disclosures': 1}},
             {'api': '2500105000', 'api14': '25001050000000', 'name': 'Benj. C. Crowley 1', 'operator': 'Hagenbarth', 'status': 'P&A - Approved',
@@ -83,8 +84,10 @@ class MontanaPagesTest(unittest.TestCase):
         nd = self.page(next(p.name for p in self.out.iterdir() if p.name.startswith('33-') and 'Gas sold, last 12 months' in self.page(p.name)))
         self.assertNotIn(tile, nd)
         self.assertIn('<h2>Completion report</h2>', html)
+        self.assertIn('href="https://bogfiles.dnrc.mt.gov/Well_Data/2508322812/2508322812.pdf#page=2"', html)   # opens the cited page
         self.assertIn('9⅝ in, 36.0 lb/ft, K-55', html)
         self.assertIn('10,671 – 14,308 ft', html)
+        self.assertIn('<h3>Treated intervals</h3><ul class="plain"><li>10,671 – 14,308 ft · acid and frac</li></ul>', html)
         self.assertIn('618,510 gal', html)
         self.assertIn('/viewer/?dataset=full&amp;well=2508322812', html)
         self.assertIn('Board\'s scanned well file (PDF)', html)

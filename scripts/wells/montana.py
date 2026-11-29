@@ -128,7 +128,8 @@ def completion_panel(well, notes, format_date=lambda iso: iso) -> str:
     rows = []
     if report:
         page = report.get('page')
-        where = (f'Page {page} of the <a href="{esc(file_url)}" rel="noopener">Board\'s scanned well file</a>' if page and file_url
+        # the link opens the page the facts are printed on, so anyone can check them there
+        where = (f'Page {page} of the <a href="{esc(file_url)}#page={int(page)}" rel="noopener">Board\'s scanned well file</a>' if page and file_url
                  else f'The <a href="{esc(file_url)}" rel="noopener">Board\'s scanned well file</a>')
         more = f' The file holds {report["reports"]} completion reports; the first is shown.' if (report.get('reports') or 1) > 1 else ''
         rows.append(f'<p class="sub">{where}, read by machine.{more}</p>')
@@ -160,6 +161,11 @@ def completion_panel(well, notes, format_date=lambda iso: iso) -> str:
         if intervals:
             items = ''.join(f'<li>{number(i["top"])} – {number(i["bottom"])} ft{" · open hole" if i.get("openHole") else ""}</li>' for i in intervals)
             rows.append(f'<h3>Perforated or open-hole intervals</h3><ul class="plain">{items}</ul>')
+        # treatment rows: depth and a kind worked out from the row's words (the words themselves are not shown)
+        treatments = report.get('treatments') or []
+        if treatments:
+            items = ''.join(f'<li>{number(t["top"])} – {number(t["bottom"])} ft · {esc(t.get("kind") or "")}</li>' for t in treatments)
+            rows.append(f'<h3>Treated intervals</h3><ul class="plain">{items}</ul>')
     if fracfocus and fracfocus.get('waterGallons'):
         gallons = fracfocus['waterGallons']
         rows.append('<h3>FracFocus</h3><dl class="facts">'
