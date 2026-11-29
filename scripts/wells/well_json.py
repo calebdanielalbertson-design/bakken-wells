@@ -7,7 +7,10 @@ and the nearest wells. Spacing units and hearing orders are left out of the bulk
 
 No build or retrieval date is written here: those change every day and would make every one of the 86,000 files
 differ from yesterday's, so each daily publish would rewrite them all. The dates live in /wells/stamp.json, which
-the API adds to each response.
+the API adds to each response. That includes the production feeds' build times (stamp.json productionGenerated and
+montanaGenerated): until 2026-11-28 each production block carried its feed's time as feedGenerated, so rebuilding
+the Montana index rewrote the 19,982 Montana well files with production even where nothing in them had changed
+(29,104 keys written for 7,689 changed wells).
 """
 from __future__ import annotations
 
@@ -51,12 +54,10 @@ def production_block(w, ctx) -> dict | None:
     if not entry:
         return None
     montana = w.get('state') == 'MT'
-    feed = ctx.get('montana_production' if montana else 'production') or {}
     series = [s for s in ('oil', 'gas', 'water', 'days') + (() if montana else ('gasSold', 'flared')) if s in entry['v']]
     n = len(entry['v']['oil'])
     return {
         'source': MT_PRODUCTION if montana else ND_PRODUCTION,
-        'feedGenerated': feed.get('generated'),
         'firstMonth': entry['first'], 'lastMonth': entry['last'],
         ('formations' if montana else 'pools'): entry.get('pools') or [],
         'units': {s: UNITS[s] for s in series},
