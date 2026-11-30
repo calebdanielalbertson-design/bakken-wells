@@ -34,6 +34,16 @@ def parse(html):
 
 
 class HelperTests(unittest.TestCase):
+    def test_the_county_link_uses_the_well_pages_own_county_address(self):
+        # On bakkensubsurface.com/wells/ a county's address carries its state (nd-dunn); the unit's own slug does not,
+        # and linking with it gave a page that does not exist (/wells/counties/dunn/).
+        unit = {'county': 'Dunn', 'county_slug': 'dunn', 'members': [
+            {'well': {'county': 'McKenzie', 'county_slug': 'nd-mckenzie'}}, {'well': {'county': 'Dunn', 'county_slug': 'nd-dunn'}}]}
+        self.assertEqual(units.county_page_slug(unit), 'nd-dunn')
+        # the GitHub Pages layout has no prefix, and a unit with no member in its county keeps its own slug
+        self.assertEqual(units.county_page_slug({'county': 'Dunn', 'county_slug': 'dunn', 'members': [{'well': {'county': 'Dunn', 'county_slug': 'dunn'}}]}), 'dunn')
+        self.assertEqual(units.county_page_slug({'county': None, 'county_slug': 'unknown-county', 'members': []}), 'unknown-county')
+
     def test_event_text(self):
         self.assertEqual(units.event_text({'event': 'spacing', 'verb': 'established', 'wells': 4, 'qualifier': 'stated'}), 'Established the spacing unit, 4 wells allowed')
         self.assertEqual(units.event_text({'event': 'spacing', 'verb': 'redefined', 'wells': 1, 'qualifier': 'stated'}), 'Redefined the spacing unit, 1 well allowed')

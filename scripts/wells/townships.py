@@ -263,9 +263,17 @@ def township_page(ctx, tw, *, shell, status_text, well_list, kpis, format_date):
         more = f'<p class="note">{len(orders) - ORDERS_SHOWN:,} earlier orders are on the unit pages.</p>' if len(orders) > ORDERS_SHOWN else ''
         orders_html = f'<section class="panel"><h2>Orders</h2><ol class="timeline orders">{items}</ol>{more}<p class="note">Facts extracted from signed NDIC orders by the pipeline, machine-extracted and not human-reviewed.</p></section>'
     ops_html = ''.join(f'<li><a href="{base}/operators/{slugify(name)}/">{esc(name)}</a> <small>{count:,}</small></li>' for name, count in tw['operators'].most_common())
+    # The unit and order data behind these pages is North Dakota's, so a Montana township states no unit count: it
+    # would read "0 spacing units" beside a land page that lists the Board's units. Its land page is linked instead.
+    has_units = tw['state'] == 'ND'
+    units_count = f'{len(tw["units"]):,} spacing units, ' if has_units else ''
+    land = land_href(ctx, tw)
+    land_html = (f'<p class="note"><a href="{land}">Spacing units and orders in {esc(tw["short"])}</a> are on its land page'
+                 + ('' if has_units else f', from the orders of {agency}') + '.</p>') if land else ''
     body = (f'<p class="eyebrow">Township · {county_link}</p><h1>{esc(tw["title"])}</h1>'
-            f'<p class="lede">{esc(tw["short"])}: {len(wells):,} well records, {len(tw["units"]):,} spacing units, {len(tw["operators"]):,} operators.</p>'
-            + kpis([(f'{len(wells):,}', 'wells'), (f'{active:,}', 'active'), (f'{permitted:,}', 'permitted, not drilled'), (f'{len(tw["units"]):,}', 'spacing units')])
+            f'<p class="lede">{esc(tw["short"])}: {len(wells):,} well records, {units_count}{len(tw["operators"]):,} operators.</p>{land_html}'
+            + kpis([(f'{len(wells):,}', 'wells'), (f'{active:,}', 'active'), (f'{permitted:,}', 'permitted, not drilled')]
+                   + ([(f'{len(tw["units"]):,}', 'spacing units')] if has_units else []))
             + f'<div class="grid"><section class="panel"><h2>Sections</h2>{grid_svg(tw, base, well_root=ctx.get("well_root"))}'
             '<p class="note">Schematic: sections drawn as equal squares in standard PLSS numbering; each dot is a well head placed in the quarter-quarter its published legal location names (a lot or an unparsed description sits at the section centre). Shaded sections lie in a spacing unit. Click a section or a dot.</p></section>'
             f'<section class="panel"><h2>Operators</h2><ul class="plain">{ops_html or "<li>No wells recorded</li>"}</ul></section></div>'
@@ -274,7 +282,7 @@ def township_page(ctx, tw, *, shell, status_text, well_list, kpis, format_date):
             + (f'<p class="note">Legal locations as published by NDIC in the wells layer; a horizontal well\'s lateral can run into other sections. Township and range are north and west throughout North Dakota.</p>'
                if tw['state'] == 'ND' else
                f'<p class="note">Legal locations as published in the well list of {agency}; a horizontal well\'s lateral can run into other sections. Montana townships run north or south of the baseline and ranges east or west of the principal meridian.</p>'))
-    description = (f'{tw["title"]} ({tw["short"]}), {county_label}, {state_name}: {len(wells):,} well records, {len(tw["units"]):,} spacing units, '
+    description = (f'{tw["title"]} ({tw["short"]}), {county_label}, {state_name}: {len(wells):,} well records, {units_count}'
                    f'{len(tw["operators"]):,} operators, with every well placed in its section.')
     jsonld = [{'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
         {'@type': 'ListItem', 'position': 1, 'name': 'Wells', 'item': ctx['base_url'] + '/'},
@@ -312,6 +320,30 @@ def county_townships_panel(ctx, county_slug, townships):
         return ''
     items = ''.join(f'<li><a href="{base}/townships/{tw["slug"]}/">{esc(tw["short"])}</a> <small>{len(tw["wells"]):,}</small></li>' for tw in mine)
     return f'<section class="panel"><h2>Townships</h2><ul class="plain">{items}</ul></section>'
+
+
+def land_pages(index) -> dict:
+    """The site's land pages, from its /land/index-v1.json: {(state, township, range, 'w' or 'e'): sections with a page}.
+
+    The land pages (bakkensubsurface.com/land/) cover the sections that lie in a Bakken or Three Forks spacing unit, in
+    townships north of the baseline. A township or a section outside the index has no page, so it gets no link.
+    """
+    pages = {}
+    for row in (index or {}).get('townships') or []:
+        key = (row.get('st') or 'ND', int(row['t']), int(row['r']), (row.get('d') or 'w').lower())
+        pages[key] = frozenset(int(s) for s in row.get('s') or [])
+    return pages
+
+
+def land_href(ctx, tw, section=None):
+    """The land page of a township, or of one section of it; None where the site has none (or no index was given)."""
+    pages = ctx.get('land_pages')
+    if not pages or not tw or tw.get('td') != 'N':
+        return None
+    sections = pages.get((tw['state'], int(tw['t']), int(tw['r']), tw['rd'].lower()))
+    if sections is None or (section is not None and int(section) not in sections):
+        return None
+    return f'/land/t{int(tw["t"])}n-r{int(tw["r"])}{tw["rd"].lower()}/' + ('' if section is None else f'section-{int(section)}/')
 
 
 def legal_link(ctx, well):

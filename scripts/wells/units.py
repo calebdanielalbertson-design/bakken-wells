@@ -209,6 +209,13 @@ def facts_list(pairs):
     return '<dl class="facts">' + ''.join(f'<dt>{label}</dt><dd>{value}</dd>' for label, value in pairs if value not in (None, '')) + '</dl>'
 
 
+def county_page_slug(unit) -> str:
+    """The address of the unit's county among the well pages. On bakkensubsurface.com/wells/ a county's address carries
+    its state (nd-dunn), which the unit's own slug (for /units/by-county/) does not, so it is read off a member well."""
+    return next((m['well']['county_slug'] for m in unit.get('members') or []
+                 if m['well'].get('county') == unit.get('county') and m['well'].get('county_slug')), unit['county_slug'])
+
+
 def unit_page(ctx, unit, *, shell, status_text):
     base = ctx['base_path']
     path = f'/units/{unit["slug"]}/'
@@ -236,7 +243,7 @@ def unit_page(ctx, unit, *, shell, status_text):
              ('Land described', '<br>'.join(esc(l) for l in unit.get('lands', [])) or None),
              ('Pool', ', '.join(esc(p) for p in unit.get('pools', [])) or None),
              ('Zone', ', '.join(esc(z) for z in unit.get('zones', [])) or None),
-             ('County', f'<a href="{base}/counties/{unit["county_slug"]}/">{esc(county_label)}</a>' if unit.get('county') else None),
+             ('County', f'<a href="{base}/counties/{county_page_slug(unit)}/">{esc(county_label)}</a>' if unit.get('county') else None),
              ('Surveyed wells inside', f'{len(unit["members"]):,}'),
              ('Most wells operated by', esc(head.get('holder')) if head.get('holder') else (esc(unit['operators'][0][0]) if unit.get('operators') else None)),
              ('DMR case / order on the footprint', f'{esc(unit.get("dmrCase"))} / {esc(unit.get("dmrOrder"))}' if unit.get('dmrCase') or unit.get('dmrOrder') else None),

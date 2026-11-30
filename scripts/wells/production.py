@@ -262,8 +262,10 @@ def metrics(entry) -> dict:
     year1 = _known(v['oil'][:12])
     m['year1Share'] = 100 * sum(year1) / m['cumOil'] if n >= 12 and m['cumOil'] else None
     # today
-    latest = next((x for x in reversed(d['oilRate']) if x is not None), None)
+    latest_at = next((i for i in range(len(d['oilRate']) - 1, -1, -1) if d['oilRate'][i] is not None), None)
+    latest = d['oilRate'][latest_at] if latest_at is not None else None
     m['latestRate'] = latest
+    m['latestRateMonth'] = months[latest_at] if latest_at is not None else None
     m['shareOfPeak'] = 100 * latest / m['peakRate']['rate'] if latest is not None and m['peakRate'] and m['peakRate']['rate'] else None
     known_days = [(v['days'][i], days_in(months[i])) for i in last12 if v['days'][i] is not None]
     m['uptime12'] = 100 * sum(a for a, _ in known_days) / sum(b for _, b in known_days) if known_days else None
@@ -397,7 +399,9 @@ def fact_lists(m) -> str:
     if m['lastProducing']:
         today.append(('Last month with oil', month_label(m['lastProducing'])))
     if m['latestRate'] is not None:
-        today.append(('Latest oil rate', f'{round(m["latestRate"]):,} bbl/d'))
+        # An idle well's latest rate is from its last producing month, which can be years back, so the month is named.
+        stale = m.get('latestRateMonth') and m['latestRateMonth'] != m['last']
+        today.append(('Latest oil rate', f'{round(m["latestRate"]):,} bbl/d' + (f' in {month_label(m["latestRateMonth"])}' if stale else '')))
     if m['shareOfPeak'] is not None:
         today.append(('Latest rate as share of peak', f'{m["shareOfPeak"]:.1f}%'))
     if m['uptime12'] is not None:

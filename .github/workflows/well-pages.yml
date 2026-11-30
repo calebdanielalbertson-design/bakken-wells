@@ -206,6 +206,12 @@ jobs:
           if curl -sfL --compressed --retry 3 https://bakkensubsurface.com/wells/changes/index.json -o work/live/changes.json; then
             args="$args --previous-changes work/live/changes.json"
           fi
+          # Which sections have a land page, so a well page can link to its own (bakkensubsurface.com/land/).
+          if curl -sfL --compressed --retry 3 https://bakkensubsurface.com/land/index-v1.json -o work/live/land-index.json; then
+            args="$args --land-index work/live/land-index.json"
+          else
+            echo "::warning::Could not fetch the land pages index; well pages carry no land links this run"
+          fi
           echo "args=${args# }" >> "$GITHUB_OUTPUT"
 
       - name: Build the pages for bakkensubsurface.com/wells/
