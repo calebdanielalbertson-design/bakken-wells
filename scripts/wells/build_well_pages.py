@@ -540,6 +540,9 @@ def well_page(ctx, w):
             facts.append((LABELS[key], rendered))
     if w['legal']:
         facts.append(('Legal location', tws.legal_link(ctx, w)))
+    land = tws.land_href(ctx, w.get('township'), w.get('section'))
+    if land:
+        facts.append(('Land page', f'<a href="{land}">Spacing units and orders on Section {w["section"]}</a>'))
     if w['footages']:
         facts.append(('Footages', esc(w['footages'])))
     facts.append(('County', f'<a href="{base}/counties/{w["county_slug"]}/">{esc(county_label)}</a>'))
@@ -605,7 +608,8 @@ def well_page_rest(ctx, w, *, path, api_text, county_label, description, title, 
         f'<p class="eyebrow">NDIC file {esc(w["file"])} · API {esc(api_text)}</p><h1>{esc(w["display_name"])}</h1>'
         f'<p class="lede">Operated by <b>{esc(w["operator"] or "an unlisted operator")}</b> · {esc(county_label)}, North Dakota</p>'
         f'<div class="badges">{"".join(badges)}</div>'
-        f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl></section>'
+        f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl>'
+        '<p class="note">Letters in brackets are NDIC\'s own codes for the status and well type.</p></section>'
         f'<section class="panel"><h2>Location &amp; navigation</h2>{location_html}{viewer_html}</section></div>'
         f'{prod.well_production_panel(ctx, w)}{dsu.well_units_panel(ctx, w)}{nearby_html}{attributes_html}'
         f'<script src="{base}/assets/page.js" defer></script>'
@@ -761,7 +765,7 @@ def sitemap_urlset(entries):
 
 def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path | None = None, data: Path | None = None, generator: str | None = None,
           site_verification: str | None = None, production: Path | None = None, layout: str = 'pages', montana: Path | None = None,
-          previous_index: Path | None = None, previous_changes: Path | None = None):
+          previous_index: Path | None = None, previous_changes: Path | None = None, land_index: Path | None = None):
     started = datetime.now(timezone.utc)
     wells, report = load_sources(source, limit=limit)
     if not wells:
@@ -798,7 +802,10 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
            'source_date': source_date, 'built': started.date().isoformat(), 'has_data': False,
            'site_verification': None if site else ((site_verification or '').strip() or None),
            'layout': layout, 'prefix': prefix['ND'] if site else '', 'well_dir': '' if site else '/wells',
-           'format_date': format_date, 'legal_link': tws.legal_link}
+           'format_date': format_date, 'legal_link': tws.legal_link, 'land_href': tws.land_href}
+    if land_index and site:
+        # Which sections have a land page on the site (its /land/index-v1.json), so a well can link to its own.
+        ctx['land_pages'] = tws.land_pages(json.loads(Path(land_index).read_text(encoding='utf-8')))
     if mt_data:
         ctx['montana_source'] = mt_data.get('source') or {}
         ctx['montana_notes'] = mt_data.get('completions') or {}
@@ -1034,6 +1041,7 @@ def main(argv=None) -> int:
                         help="'pages': the GitHub Pages index (wells under /wells/); 'site': bakkensubsurface.com/wells/, "
                              'served from Workers KV by the site Worker, which adds its own header and footer')
     parser.add_argument('--montana', type=Path, help='montana-well-index.json.gz from the pipeline: adds every Montana well (--layout site only)')
+    parser.add_argument('--land-index', type=Path, help="the site's /land/index-v1.json: links a well and a township to their land page (--layout site only)")
     parser.add_argument('--previous-index', type=Path, help='the live /wells/index.json, to record what changed (--layout site)')
     parser.add_argument('--previous-changes', type=Path, help='the live /wells/changes/index.json, the feed to add today to (--layout site)')
     parser.add_argument('--limit', type=int, help='only the first N records (quick local builds)')
@@ -1052,7 +1060,7 @@ def main(argv=None) -> int:
     try:
         report = build(args.source, args.out, args.base_url, limit=args.limit, summary=args.summary, data=args.data, generator=args.generator,
                        site_verification=args.site_verification, production=args.production, layout=args.layout, montana=args.montana,
-                       previous_index=args.previous_index, previous_changes=args.previous_changes)
+                       previous_index=args.previous_index, previous_changes=args.previous_changes, land_index=args.land_index)
     except (BuildError, FileNotFoundError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1

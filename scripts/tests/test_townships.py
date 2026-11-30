@@ -117,6 +117,52 @@ class BuildTests(unittest.TestCase):
         county_html = next((self.out / 'counties').glob('*/index.html')).read_text(encoding='utf-8')
         self.assertIn('<h2>Townships</h2>', county_html)
 
+    def test_land_pages_are_linked_only_where_the_site_has_one(self):
+        index = {'townships': [{'t': 147, 'r': 96, 'c': 'Dunn', 's': [22, 27], 'u': 3},
+                               {'t': 26, 'r': 58, 'c': 'Richland', 's': [1], 'u': 2, 'st': 'MT', 'd': 'e'}]}
+        ctx = {'base_path': '/wells', 'land_pages': tws.land_pages(index)}
+        nd, mt = tws.new_township(147, 96), tws.new_township(26, 58, 'N', 'E', 'MT')
+        self.assertEqual(tws.land_href(ctx, nd, 22), '/land/t147n-r96w/section-22/')
+        self.assertEqual(tws.land_href(ctx, nd), '/land/t147n-r96w/')
+        self.assertIsNone(tws.land_href(ctx, nd, 23))                                        # a section in no spacing unit has no land page
+        self.assertEqual(tws.land_href(ctx, mt, 1), '/land/t26n-r58e/section-1/')
+        self.assertIsNone(tws.land_href(ctx, tws.new_township(26, 58, 'N', 'E', 'ND'), 1))   # the same numbers in the other state
+        self.assertIsNone(tws.land_href(ctx, tws.new_township(7, 10, 'S', 'W', 'MT'), 2))    # south of the baseline: no land pages
+        self.assertIsNone(tws.land_href(ctx, tws.new_township(150, 99), 4))                  # a township the site has no page for
+        self.assertIsNone(tws.land_href({'base_path': '/wells'}, nd, 22))                    # no index given: no links
+        self.assertIsNone(tws.land_href(ctx, None, 22))                                      # a well whose legal location did not parse
+        self.assertEqual(tws.land_pages(None), {})
+
+    def test_a_site_build_links_wells_and_townships_to_their_land_pages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fixture.write_fixture(root / 'dmr', wells=60, permits=False)
+            plain = root / 'plain'
+            bwp.build(root / 'dmr', plain, 'https://bakkensubsurface.com/wells', layout='site')
+            pages = {p: p.read_text(encoding='utf-8') for p in plain.glob('*/index.html')}
+            located = {}
+            for page, html in pages.items():
+                m = re.search(r'/townships/nd-(\d+)n-(\d+)w/#section-(\d+)"', html)
+                if m and '<dt>NDIC file no.</dt>' in html:
+                    located[page.parent.name] = tuple(int(x) for x in m.groups())
+            self.assertGreater(len(located), 10)
+            self.assertFalse(any('/land/' in html for html in pages.values()))               # no index: no land links
+            slug, (t, r, section) = sorted(located.items())[0]
+            other = next((s, loc) for s, loc in sorted(located.items()) if loc[:2] != (t, r))
+            (root / 'land.json').write_text(json.dumps({'townships': [{'t': t, 'r': r, 'c': 'Dunn', 's': [section], 'u': 1}]}), encoding='utf-8')
+            out = root / 'linked'
+            bwp.build(root / 'dmr', out, 'https://bakkensubsurface.com/wells', layout='site', land_index=root / 'land.json')
+            well = (out / slug / 'index.html').read_text(encoding='utf-8')
+            self.assertIn(f'<dt>Land page</dt><dd><a href="/land/t{t}n-r{r}w/section-{section}/">Spacing units and orders on Section {section}</a></dd>', well)
+            self.assertNotIn('<dt>Land page</dt>', (out / other[0] / 'index.html').read_text(encoding='utf-8'))
+            township = (out / 'townships' / f'nd-{t}n-{r}w' / 'index.html').read_text(encoding='utf-8')
+            self.assertIn(f'<a href="/land/t{t}n-r{r}w/">Spacing units and orders in T{t}N R{r}W</a> are on its land page.', township)
+            self.assertNotIn('/land/', (out / 'townships' / f'nd-{other[1][0]}n-{other[1][1]}w' / 'index.html').read_text(encoding='utf-8'))
+            # the GitHub Pages layout is being retired and has no land pages beside it: the index is ignored there
+            pages_out = root / 'pages'
+            bwp.build(root / 'dmr', pages_out, 'https://example.github.io/repo', land_index=root / 'land.json')
+            self.assertFalse(any('/land/' in p.read_text(encoding='utf-8') for p in pages_out.glob('wells/*/index.html')))
+
     def test_malformed_legal_locations_are_left_unlinked(self):
         ctx = {'base_path': '/repo'}
         self.assertEqual(tws.legal_link(ctx, {'legal': 'Somewhere odd'}), 'Somewhere odd')

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -93,6 +94,24 @@ class MontanaPagesTest(unittest.TestCase):
         self.assertIn('Board\'s scanned well file (PDF)', html)
         self.assertNotIn('NDIC file', html)
         self.assertEqual(html.count('<!--site-header-->'), 1)
+        # the viewer card says how Montana's wells are drawn there: surveyed where read, else the state's line
+        self.assertIn('a surveyed path where the well file has been read by machine (not checked by a person), otherwise the state\'s simplified line', html)
+        self.assertNotIn('drawn on the state\'s simplified lines beside', html)
+
+    def test_a_montana_township_states_no_unit_count(self):
+        # The unit and order data is North Dakota's: "0 spacing units" on a Montana township contradicted its land page.
+        township = self.page('townships/mt-23n-53e')
+        self.assertNotIn('spacing units,', township.split('<p class="lede">')[1].split('</p>')[0])
+        self.assertNotIn('<span>spacing units</span>', township)
+        nd = next(p for p in (self.out / 'townships').iterdir() if p.name.startswith('nd-'))
+        self.assertIn(' spacing units, ', (nd / 'index.html').read_text(encoding='utf-8').split('<p class="lede">')[1].split('</p>')[0])
+        # a North Dakota well page says what the bracketed letters are; the unit pages' county link is a real county page
+        well = self.page(next(p.name for p in self.out.iterdir() if p.name.startswith('33-')))
+        self.assertIn('Letters in brackets are NDIC\'s own codes for the status and well type.', well)
+        for unit in (self.out / 'units').glob('dsu-*/index.html'):
+            for slug in re.findall(r'href="/wells/counties/([^"/]+)/"', unit.read_text(encoding='utf-8')):
+                self.assertTrue((self.out / 'counties' / slug / 'index.html').exists(), (unit.parent.name, slug))
+        self.assertIn('.scroll{overflow-x:auto}', (self.out / 'assets' / 'well.css').read_text(encoding='utf-8'))
 
     def test_outside_the_basin_and_south_of_the_baseline(self):
         html = self.page('25-001-05000')

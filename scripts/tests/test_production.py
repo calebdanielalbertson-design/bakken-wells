@@ -99,6 +99,20 @@ class HelperTests(unittest.TestCase):
                          (None, None, None, None, None, None, None))
         self.assertEqual(blank['firstMonths'][3], {'oil': None, 'known': 0})
         self.assertIsNone(blank['year1Share'])
+
+    def test_an_idle_wells_latest_rate_names_its_month(self):
+        # Reported every month, but no producing days since March: the latest rate is March's, and the page says so
+        # instead of showing "12 bbl/d" beside "0 bbl in the last 12 months" with nothing to connect them.
+        idle = entry('2024-01', '2024-06', [900, 600, 360, 0, 0, 0])
+        idle['v']['days'] = [30, 30, 30, 0, 0, 0]
+        m = production.metrics(idle)
+        self.assertEqual((m['latestRateMonth'], m['last']), ('2024-03', '2024-06'))
+        self.assertAlmostEqual(m['latestRate'], 12)
+        self.assertIn('<dt>Latest oil rate</dt><dd>12 bbl/d in Mar 2024</dd>', production.fact_lists(m))
+        # A well producing in its last reported month reads as before.
+        live = production.metrics(entry('2024-01', '2024-06', [900, 600, 360, 330, 300, 270]))
+        self.assertEqual(live['latestRateMonth'], '2024-06')
+        self.assertIn('<dt>Latest oil rate</dt><dd>9 bbl/d</dd>', production.fact_lists(live))
         d = production.derive(entry('2024-01', '2024-03', [100, 0, None]))
         self.assertEqual(d['oilRate'], [100 / 30, 0, None])
         self.assertEqual(d['gor'], [2000, None, None])                            # no oil: no ratio

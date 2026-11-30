@@ -200,6 +200,9 @@ def well_page(ctx, w, *, shell, location_html, nearby_html, production_html, uni
         facts.append(('Lease or unit', esc(record['leaseUnit'])))
     if w['legal']:
         facts.append(('Legal location', ctx['legal_link'](ctx, w)))
+    land = ctx['land_href'](ctx, w.get('township'), w.get('section')) if ctx.get('land_href') else None
+    if land:
+        facts.append(('Land page', f'<a href="{land}">Spacing units and orders on Section {w["section"]}</a>'))
     facts.append(('County', f'<a href="{base}/counties/{w["county_slug"]}/">{esc(county_label)}</a>'))
     facts.append(('API no.', f'<code>{esc(api_text)}</code>'))
     if record.get('wellFile'):
@@ -216,8 +219,8 @@ def well_page(ctx, w, *, shell, location_html, nearby_html, production_html, uni
 
     in_basin = w['county'] in BASIN_COUNTIES
     viewer_html = ('<h2>See it in 3D</h2><div class="actions">'
-                   + (f'<a class="btn" href="/viewer/?dataset=full&amp;well={esc(w["api"])}">Open in the regional 3D viewer<small>Montana\'s Williston Basin wells, '
-                      'drawn on the state\'s simplified lines beside North Dakota\'s surveyed wells</small></a>' if in_basin else '')
+                   + (f'<a class="btn" href="/viewer/?dataset=full&amp;well={esc(w["api"])}">Open in the regional 3D viewer<small>Montana\'s Williston Basin wells beside North Dakota\'s: '
+                      'a surveyed path where the well file has been read by machine (not checked by a person), otherwise the state\'s simplified line</small></a>' if in_basin else '')
                    + '<a class="btn" href="/montana/">Montana on Bakken Subsurface<small>The state\'s wells, production and what the site shows</small></a></div>')
     notes = ctx.get('montana_notes') or {}
     body = (

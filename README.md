@@ -222,7 +222,8 @@ That site is a Cloudflare Worker, which allows too few static files for 110,000 
 
 ```
 python scripts/wells/build_well_pages.py --layout site --base-url https://bakkensubsurface.com/wells \
-    --source work/dmr --out work/wells-kv-site --data ... --production ... --montana work/data/montana-well-index.json.gz
+    --source work/dmr --out work/wells-kv-site --data ... --production ... --montana work/data/montana-well-index.json.gz \
+    --land-index work/live/land-index.json   # the site's /land/index-v1.json: wells and townships link to their land page
 python scripts/wells/publish_kv.py --site work/wells-kv-site --to-folder work/wells-kv   # local stand-in for the preview
 python scripts/wells/publish_kv.py --site work/wells-kv-site --kv                       # upload what changed
 ```
