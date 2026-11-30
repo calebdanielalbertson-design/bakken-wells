@@ -2,7 +2,10 @@
 
 The input is `montana-well-index.json.gz`, which the project's pipeline builds from the Montana Board of Oil and Gas
 Conservation's free downloads (`explorer/prepare_montana_well_index.py` there) and publishes as an asset of this
-repository's `well-index-data` release. One entry per well in the Board's well list, every county:
+repository's `well-index-data` release. One entry per well in the Board's well list, every county, and, since
+2026-11-30, brought up to the Board's online database: each well's present status, operator, name and type, the
+completion date and total depth of wells finished since the list, and the wells the list does not hold, such as those
+permitted since it was issued (`source.wellRecords` in the file says when):
 
 - the Board's well facts (operator, status, type, slant, county, township and range with their directions, section and
   quarter call, field, permit, spud and completion dates, total depth, latitude and longitude, lease or unit);
@@ -253,9 +256,27 @@ def well_page(ctx, w, *, shell, location_html, nearby_html, production_html, uni
                  sources=montana_sources(ctx))
 
 
+def records_day(source) -> str | None:
+    """The day the well records were taken from the Board's online database; None for a file built on its well list alone."""
+    return ((source or {}).get('wellRecords') or {}).get('retrieved') or None
+
+
+def list_issued(source) -> str | None:
+    """The day the Board issued the well list the file is built on, where the file says."""
+    return next((i.get('issued') for i in (source or {}).get('inputs') or [] if 'WellList' in str(i.get('file')) and i.get('issued')), None)
+
+
 def montana_sources(ctx) -> str:
     info = ctx.get('montana_source') or {}
-    return (f'<p>Well records and production: {BOARD}, free public files retrieved {esc(info.get("retrieved") or "")}. '
+    if records_day(info):
+        issued = list_issued(info)
+        lead = (f'<p>Well records: {BOARD}. Status, operator, well name and well type are as its online database had them on '
+                f'{esc(records_day(info))}. Location and the permit, spud and completion dates come from its well list'
+                f'{" of " + esc(issued) if issued else ""}, and from the database for wells permitted or finished since. '
+                f'Production: the Board\'s free public files retrieved {esc(info.get("retrieved") or "")}. ')
+    else:
+        lead = f'<p>Well records and production: {BOARD}, free public files retrieved {esc(info.get("retrieved") or "")}. '
+    return (lead +
             'Status and well type are the Board\'s own words. Locations are published well heads; laterals can run miles from them. '
             'Independent project, not affiliated with the Board.</p>'
             f'<p><a href="{BOARD_URL}" rel="noopener">Source data</a> · <a href="/methodology/">Methodology</a> · '

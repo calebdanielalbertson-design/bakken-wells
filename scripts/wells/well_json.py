@@ -91,7 +91,9 @@ def well_record(w, ctx, *, status_text, type_text) -> dict:
         'nearby': [{'slug': other['slug'], 'name': other.get('display_name'), 'operator': other.get('operator') or None,
                     'state': other.get('state') or 'ND', 'miles': round(miles, 2)} for miles, other in w.get('nearby') or []],
         'page': f'{ctx["base_url"]}{ctx["well_dir"]}/{w["slug"]}/',
-        'source': ('Montana Board of Oil and Gas Conservation, well list and production file' if montana else
+        'source': (('Montana Board of Oil and Gas Conservation, well list, online database and production file'
+                    if ((ctx.get('montana_source') or {}).get('wellRecords') or {}).get('retrieved') else
+                    'Montana Board of Oil and Gas Conservation, well list and production file') if montana else
                    'North Dakota Industrial Commission, Department of Mineral Resources, Oil and Gas Division: public GIS wells layer'),
         'terms': TERMS,
         'attribution': 'Bakken Subsurface Analytics (bakkensubsurface.com), from public records',
