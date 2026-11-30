@@ -98,6 +98,21 @@ class MontanaPagesTest(unittest.TestCase):
         self.assertIn('a surveyed path where the well file has been read by machine (not checked by a person), otherwise the state\'s simplified line', html)
         self.assertNotIn('drawn on the state\'s simplified lines beside', html)
 
+    def test_pages_name_the_boards_online_database_where_the_file_follows_it(self):
+        # the fixture is built on the Board's files alone: one retrieval day, the old wording
+        well = self.page('25-083-22812')
+        self.assertIn('Well records and production: Montana Board of Oil and Gas Conservation, free public files retrieved 2026-11-19.', well)
+        self.assertIn('<b>2026-11-19</b><span>Montana Board files</span>', self.page('.').replace('\n', ''))
+        source = {'retrieved': '2026-11-19', 'wellRecords': {'retrieved': '2026-11-30'},
+                  'inputs': [{'file': 'MT_CompleteWellList.zip', 'issued': '2026-10-16'}, {'file': 'MT_Historical_Production.zip', 'issued': '2026-11-16'}]}
+        text = mtw.montana_sources({'montana_source': source})
+        self.assertIn('Status, operator, well name and well type are as its online database had them on 2026-11-30.', text)
+        self.assertIn('come from its well list of 2026-10-16, and from the database for wells permitted or finished since.', text)
+        self.assertIn('Production: the Board\'s free public files retrieved 2026-11-19.', text)
+        self.assertEqual(bwp.montana_tile(source), ('2026-11-30', 'Montana Board records'))
+        self.assertEqual(bwp.montana_tile({'retrieved': '2026-11-19'}), ('2026-11-19', 'Montana Board files'))
+        self.assertEqual((mtw.records_day(source), mtw.list_issued(source), mtw.records_day({}), mtw.list_issued({})), ('2026-11-30', '2026-10-16', None, None))
+
     def test_a_montana_township_states_no_unit_count(self):
         # The unit and order data is North Dakota's: "0 spacing units" on a Montana township contradicted its land page.
         township = self.page('townships/mt-23n-53e')

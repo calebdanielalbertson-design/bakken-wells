@@ -694,6 +694,12 @@ def county_page(ctx, county, operators, townships=None):
                  crumbs=[('Wells', f'{base}/'), ('Counties', f'{base}/counties/'), (county['name'], None)], current='counties')
 
 
+def montana_tile(source) -> tuple[str, str]:
+    """The home page's Montana date: the day of the Board's online database where the file follows it, else of its files."""
+    day = mtw.records_day(source)
+    return (esc(day), 'Montana Board records') if day else (esc(source.get('retrieved') or ''), 'Montana Board files')
+
+
 def index_pages(ctx, operators, counties, totals):
     base = ctx['base_path']
     op_items = ''.join(f'<li><a href="{base}/operators/{op["slug"]}/">{esc(op["name"])}</a> <small>{len(op["wells"]):,}</small></li>'
@@ -724,7 +730,7 @@ def index_pages(ctx, operators, counties, totals):
         + (' or <code>25-083-22812</code> (Montana)' if both else '') + ', or a file number like <code>21994</code>. Spelling does not have to be exact.</p>'
         '<p class="status" id="status" role="status" aria-live="polite">Loading the well index…</p><ol class="results" id="results"></ol>'
         + kpis([(f'{totals["wells"]:,}', 'wells'), (f'{totals["operators"]:,}', 'operators'), (f'{totals["counties"]:,}', 'counties'), (esc(ctx['source_date']), 'NDIC snapshot')]
-               + ([(esc((ctx.get('montana_source') or {}).get('retrieved') or ''), 'Montana Board files')] if both else []))
+               + ([montana_tile(ctx.get('montana_source') or {})] if both else []))
         + f'<div class="cols"><section class="panel"><h2>Largest operators</h2><ul class="plain">{top_ops}</ul><p class="note"><a href="{base}/operators/">All operators</a></p></section>'
         f'<section class="panel"><h2>Counties</h2><ul class="plain">{co_items}</ul></section></div>'
         + (f'<section class="panel" style="margin-top:16px"><h2>Spacing units and orders</h2>'
