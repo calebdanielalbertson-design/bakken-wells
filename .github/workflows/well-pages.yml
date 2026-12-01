@@ -139,10 +139,23 @@ jobs:
             echo "::warning::No well-production asset; building without production panels"
           fi
           # Montana (only for bakkensubsurface.com/wells/): every well in the Montana Board's well list, built by the
-          # pipeline's explorer/prepare_montana_well_index.py from the Board's free files and uploaded by hand.
+          # pipeline's explorer/prepare_montana_well_index.py from the Board's free files and uploaded by hand; its well
+          # records are refreshed once a week from the Board's online database (montana-records.yml, which shares this
+          # workflow's concurrency group). A build without the file would take every Montana page off the site, so a
+          # download that fails three times stops the run instead.
           montana=""
-          if [ "${{ vars.WELLS_KV }}" = "on" ] && gh release download well-index-data --repo "$GITHUB_REPOSITORY" --pattern 'montana-well-index.json.gz' --dir work/data; then
-            montana="--montana work/data/montana-well-index.json.gz"
+          if [ "${{ vars.WELLS_KV }}" = "on" ]; then
+            for attempt in 1 2 3; do
+              if gh release download well-index-data --repo "$GITHUB_REPOSITORY" --pattern 'montana-well-index.json.gz' --dir work/data --clobber; then
+                montana="--montana work/data/montana-well-index.json.gz"
+                break
+              fi
+              sleep 20
+            done
+            if [ -z "$montana" ]; then
+              echo "::error title=Montana well file::montana-well-index.json.gz could not be fetched from the well-index-data release; stopping so Montana's pages are not removed"
+              exit 1
+            fi
           fi
           ls -l work/data || true
           echo "args=${args# }" >> "$GITHUB_OUTPUT"

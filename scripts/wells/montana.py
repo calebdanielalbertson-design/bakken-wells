@@ -256,6 +256,14 @@ def well_page(ctx, w, *, shell, location_html, nearby_html, production_html, uni
                  sources=montana_sources(ctx))
 
 
+# Site layout only, like the two daily dates (build_well_pages.DATE_RETRIEVED): the bakkensubsurface.com Worker fills these
+# from /wells/stamp.json. Written into 42,000 pages, the day the Board's database was read would change every Montana
+# page at each weekly refresh, and each publish would rewrite them all in KV.
+DATE_RECORDS = '<!--wells:mt-records-->'   # stamp.json montanaRecords: the day the Board's online database was read
+DATE_FILES = '<!--wells:mt-files-->'       # stamp.json montanaRetrieved: the day the Board's files were retrieved
+DATE_LIST = '<!--wells:mt-list-->'         # stamp.json montanaListIssued: the day the Board issued its well list
+
+
 def records_day(source) -> str | None:
     """The day the well records were taken from the Board's online database; None for a file built on its well list alone."""
     return ((source or {}).get('wellRecords') or {}).get('retrieved') or None
@@ -269,13 +277,12 @@ def list_issued(source) -> str | None:
 def montana_sources(ctx) -> str:
     info = ctx.get('montana_source') or {}
     if records_day(info):
-        issued = list_issued(info)
         lead = (f'<p>Well records: {BOARD}. Status, operator, well name and well type are as its online database had them on '
-                f'{esc(records_day(info))}. Location and the permit, spud and completion dates come from its well list'
-                f'{" of " + esc(issued) if issued else ""}, and from the database for wells permitted or finished since. '
-                f'Production: the Board\'s free public files retrieved {esc(info.get("retrieved") or "")}. ')
+                f'{DATE_RECORDS}. Location and the permit, spud and completion dates come from its well list'
+                f'{" of " + DATE_LIST if list_issued(info) else ""}, and from the database for wells permitted or finished since. '
+                f'Production: the Board\'s free public files retrieved {DATE_FILES}. ')
     else:
-        lead = f'<p>Well records and production: {BOARD}, free public files retrieved {esc(info.get("retrieved") or "")}. '
+        lead = f'<p>Well records and production: {BOARD}, free public files retrieved {DATE_FILES}. '
     return (lead +
             'Status and well type are the Board\'s own words. Locations are published well heads; laterals can run miles from them. '
             'Independent project, not affiliated with the Board.</p>'
