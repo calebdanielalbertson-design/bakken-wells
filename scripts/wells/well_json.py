@@ -115,7 +115,12 @@ def well_json(w, ctx, *, status_text, type_text) -> str:
 def stamp(ctx, report, layer_date=None) -> str:
     """/wells/stamp.json: the dates every page and API response shows, kept out of the pages themselves."""
     mt = report.get('montana') or {}
+    source = ctx.get('montana_source') or {}
+    list_issued = next((i.get('issued') for i in source.get('inputs') or [] if 'WellList' in str(i.get('file')) and i.get('issued')), None)
+    # montanaRetrieved, montanaRecords and montanaListIssued fill the three markers on Montana pages (montana.DATE_FILES,
+    # DATE_RECORDS, DATE_LIST): the Board's files, its online database and its well list.
     return json.dumps({'built': ctx['built'], 'wellsRetrieved': ctx['source_date'], 'wellsLayerDate': layer_date,
                        'productionGenerated': (ctx.get('production') or {}).get('generated'),
-                       'montanaGenerated': mt.get('generated'), 'montanaRetrieved': (ctx.get('montana_production') or {}).get('retrieved')},
+                       'montanaGenerated': mt.get('generated'), 'montanaRetrieved': (ctx.get('montana_production') or {}).get('retrieved'),
+                       'montanaRecords': (source.get('wellRecords') or {}).get('retrieved') or None, 'montanaListIssued': list_issued},
                       separators=(',', ':'))

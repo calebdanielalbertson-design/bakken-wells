@@ -1,0 +1,91 @@
+name: Montana well records
+
+# Once a week, bring Montana's well records on bakkensubsurface.com/wells/ up to the Montana Board of Oil and Gas
+# Conservation's online database. The Board reissues its bulk well list only now and then; the database is the current
+# record. scripts/wells/montana_records.py holds the rule, what is asked of the Board's server, and the checks.
+#
+# The run takes the Montana well file from the "well-index-data" release, refreshes its well records (status, operator,
+# name and type; new wells and permits), and uploads it back. It publishes nothing itself: the next "Well pages" run
+# that lands outside business hours sees a newer Montana file (changed.py) and rebuilds, and only the pages whose facts
+# changed are rewritten. Production, completion reports and FracFocus water stay as the pipeline built them.
+#
+# - Sunday, in the small hours in Montana. GitHub can start a scheduled run hours late, so the script itself refuses to
+#   ask the Board's server on a weekday between 07:00 and 18:00 Central, whenever the run starts.
+# - 56 searches (one per county code) and a few for recent permits: one at a time, two seconds apart, about six minutes.
+# - The same concurrency group as "Well pages", so the file is never replaced while that workflow is fetching it. GitHub
+#   keeps one waiting run per group: if two more start while one runs, the older waiting one is dropped, and the next
+#   schedule picks the work up.
+# - If the export looks short, or a week would change more than a twentieth of the wells or add more than a fiftieth, the
+#   run fails and uploads nothing, and GitHub emails the owner. Look at the summary and the kept export, then start the
+#   workflow by hand with "allow_large_change".
+# - GitHub turns scheduled workflows off in a public repository after 60 days without a commit. The site's nightly source
+#   watch reports the Montana records as behind when they are more than ten days old.
+
+on:
+  schedule:
+    - cron: '17 9 * * 0'
+  workflow_dispatch:
+    inputs:
+      allow_large_change:
+        description: Write the file although more wells changed or arrived than a week should bring
+        type: boolean
+        default: false
+      upload:
+        description: Upload the refreshed file to the release (untick to only read the summary)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write   # to replace the release asset
+
+concurrency:
+  group: well-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Read the Board's database and refresh the Montana file
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Tests (the refresh rule, against a stand-in for the Board's site)
+        run: python -m unittest discover -s scripts/tests -p 'test_montana_records.py'
+
+      - name: Fetch the Montana well file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work/data
+          gh release download well-index-data --repo "$GITHUB_REPOSITORY" --pattern 'montana-well-index.json.gz' --dir work/data
+          ls -l work/data
+
+      - name: Read the Board's online database and refresh the well records
+        id: refresh
+        run: |
+          python scripts/wells/montana_records.py \
+            --file work/data/montana-well-index.json.gz --export work/mt-export --out work/out/montana-well-index.json.gz \
+            --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT" \
+            ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_large_change) && '--allow-large-change' || '' }}
+
+      - name: Keep the export (the lists as the Board served them, with their manifest)
+        if: always() && hashFiles('work/mt-export/manifest.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: montana-database-export
+          path: work/mt-export
+          retention-days: 30
+
+      - name: Upload the refreshed file
+        if: steps.refresh.outputs.written == 'true' && (github.event_name != 'workflow_dispatch' || inputs.upload)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload well-index-data work/out/montana-well-index.json.gz --clobber --repo "$GITHUB_REPOSITORY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Uploaded to the well-index-data release. The next Well pages run outside business hours publishes it." >> "$GITHUB_STEP_SUMMARY"

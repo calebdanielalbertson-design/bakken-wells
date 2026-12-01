@@ -260,6 +260,17 @@ Montana has no file number, so the API number is the key. Township and range kee
 
 A scheduled run also rebuilds when a newer Montana file is in the release: it compares the file's `generated` time with the live build's (`changed.py --montana`). To publish one at once, start the workflow by hand.
 
+**Montana's well records are refreshed once a week** (`.github/workflows/montana-records.yml`, `scripts/wells/montana_records.py`). The Board reissues its bulk well list only now and then, while its online database is the current record. Every Sunday the workflow:
+
+- asks the database for its well list, once per county code (56 searches, one at a time, two seconds apart), and for the recent permits of the counties that have a new well;
+- takes each well's status, operator, name and type from it, and a completion date or total depth where the file has none;
+- adds the wells the file does not hold, except permits that expired without a well (the Board's own list leaves those out);
+- uploads the refreshed file to the release, and the next scheduled build publishes it.
+
+It never removes a well and never touches production or completion reports, which stay as the pipeline built them. It stops, and uploads nothing, if the export looks short or if a week would change more than 5% of the wells or add more than 2%; start it by hand with `allow_large_change` once the export has been looked at. Nothing is asked of the Board's server on a weekday between 07:00 and 18:00 Central. The rule is the same as the pipeline's `prepare_montana_well_index.py --current`; change the two together.
+
+Montana pages carry three date markers that the site's Worker fills from `/wells/stamp.json` (`montanaRecords`, `montanaRetrieved`, `montanaListIssued`), like the two daily dates on every page. A weekly refresh therefore rewrites only the pages whose facts changed.
+
 **The GitHub Pages copy forwards.** Find a well went live at bakkensubsurface.com/wells/ on 26 November 2026. Since then GitHub Pages serves a small page in place of every old page, forwarding to the same page at the new address (`scripts/wells/redirects.py`):
 
 - each one has a meta refresh of 0 seconds, a canonical link, a script that keeps the query and #fragment, and a plain link;

@@ -101,14 +101,15 @@ class MontanaPagesTest(unittest.TestCase):
     def test_pages_name_the_boards_online_database_where_the_file_follows_it(self):
         # the fixture is built on the Board's files alone: one retrieval day, the old wording
         well = self.page('25-083-22812')
-        self.assertIn('Well records and production: Montana Board of Oil and Gas Conservation, free public files retrieved 2026-11-19.', well)
+        self.assertIn('Well records and production: Montana Board of Oil and Gas Conservation, free public files retrieved <!--wells:mt-files-->.', well)
         self.assertIn('<b>2026-11-19</b><span>Montana Board files</span>', self.page('.').replace('\n', ''))
         source = {'retrieved': '2026-11-19', 'wellRecords': {'retrieved': '2026-11-30'},
                   'inputs': [{'file': 'MT_CompleteWellList.zip', 'issued': '2026-10-16'}, {'file': 'MT_Historical_Production.zip', 'issued': '2026-11-16'}]}
         text = mtw.montana_sources({'montana_source': source})
-        self.assertIn('Status, operator, well name and well type are as its online database had them on 2026-11-30.', text)
-        self.assertIn('come from its well list of 2026-10-16, and from the database for wells permitted or finished since.', text)
-        self.assertIn('Production: the Board\'s free public files retrieved 2026-11-19.', text)
+        self.assertIn('Status, operator, well name and well type are as its online database had them on <!--wells:mt-records-->.', text)
+        self.assertIn('come from its well list of <!--wells:mt-list-->, and from the database for wells permitted or finished since.', text)
+        self.assertIn('Production: the Board\'s free public files retrieved <!--wells:mt-files-->.', text)
+        self.assertFalse(re.search(r'20\d\d-\d\d-\d\d', text))                            # no day is written into the page itself
         self.assertEqual(bwp.montana_tile(source), ('2026-11-30', 'Montana Board records'))
         self.assertEqual(bwp.montana_tile({'retrieved': '2026-11-19'}), ('2026-11-19', 'Montana Board files'))
         self.assertEqual((mtw.records_day(source), mtw.list_issued(source), mtw.records_day({}), mtw.list_issued({})), ('2026-11-30', '2026-10-16', None, None))
@@ -173,7 +174,9 @@ class MontanaPagesTest(unittest.TestCase):
         nd = self.page(next(p.name for p in self.out.iterdir() if p.name.startswith('33-')))
         self.assertIn('public GIS download retrieved <!--wells:retrieved-->.', nd)
         stamp = json.loads((self.out / 'stamp.json').read_text(encoding='utf-8'))
-        self.assertEqual(set(stamp), {'built', 'wellsRetrieved', 'wellsLayerDate', 'productionGenerated', 'montanaGenerated', 'montanaRetrieved'})
+        self.assertEqual(set(stamp), {'built', 'wellsRetrieved', 'wellsLayerDate', 'productionGenerated', 'montanaGenerated', 'montanaRetrieved',
+                                      'montanaRecords', 'montanaListIssued'})
+        self.assertEqual((stamp['montanaRecords'], stamp['montanaListIssued']), (None, None))   # a file built on the well list alone
         self.assertEqual(stamp['montanaGenerated'], '2026-11-25T12:00:00Z')
         self.assertEqual(stamp['montanaRetrieved'], '2026-11-19')
 
