@@ -521,7 +521,7 @@ def well_page(ctx, w):
     description = (f'{w["display_name"]}: {(type_gloss.lower() + " well") if type_gloss else "well"} operated by {w["operator"] or "an unlisted operator"} '
                    f'in {county_label}, North Dakota. NDIC file {w["file"]}, API {api_text}. Status: {status_text(w["status"])}. '
                    'Location, map links and nearby wells.')
-    title = f'{w["display_name"]} · API {api_text} · {county_label}, ND'
+    title = mtw.well_title(w['display_name'], w['operator'], f'{county_label}, ND' if w['county'] else 'North Dakota', api_text)
 
     facts = []
     facts.append(('Operator', f'<a href="{base}/operators/{w["operator_slug"]}/">{esc(w["operator"] or "Unknown operator")}</a>'))

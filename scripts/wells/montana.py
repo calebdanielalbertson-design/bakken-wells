@@ -22,6 +22,7 @@ from __future__ import annotations
 import gzip
 import html
 import json
+import re
 from pathlib import Path
 
 esc = lambda value: html.escape('' if value is None else str(value), quote=True)
@@ -46,6 +47,15 @@ def load(path) -> dict:
     if data.get('version') != 1 or data.get('kind') != 'montana-well-index' or not isinstance(data.get('wells'), list):
         raise ValueError(f'{path} is not a version 1 montana-well-index file')
     return data
+
+
+def well_title(name, operator, place, api_text) -> str:
+    """A well page's title, for both states: the well, who operates it, where, and its API number without the two
+    suffixes, which is how people type it. The operator was added on 2026-11-30: operator names are what people search
+    with a well's name, and the title is what a search engine weighs most on the page."""
+    api10 = re.match(r'^\d{2}-\d{3}-\d{5}', api_text or '')
+    api = f'API {api10.group(0)}' if api10 else (f'API {api_text}' if api_text and re.search(r'\d', api_text) else None)
+    return ' · '.join(part for part in (name, operator, place, api) if part)
 
 
 def format_api(api10: str, api14: str | None = None) -> str:
@@ -238,7 +248,7 @@ def well_page(ctx, w, *, shell, location_html, nearby_html, production_html, uni
     )
     description = (f'{w["display_name"]}: {(w["type"] or "well").lower()} operated by {w["operator"] or "an unlisted operator"} in {county_label}, '
                    f'Montana. API {api_text}. Status: {w["status"] or "not published"}. Location, map links, production and nearby wells.')
-    title = f'{w["display_name"]} · API {api_text} · {county_label}, MT'
+    title = well_title(w['display_name'], w['operator'], f'{county_label}, MT' if w['county'] else 'Montana', api_text)
     jsonld = [{
         '@context': 'https://schema.org', '@type': 'Place', 'name': w['display_name'], 'url': ctx['base_url'] + path,
         'identifier': [{'@type': 'PropertyValue', 'propertyID': 'API', 'value': api_text}],

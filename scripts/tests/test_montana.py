@@ -114,6 +114,13 @@ class MontanaPagesTest(unittest.TestCase):
         self.assertEqual(bwp.montana_tile({'retrieved': '2026-11-19'}), ('2026-11-19', 'Montana Board files'))
         self.assertEqual((mtw.records_day(source), mtw.list_issued(source), mtw.records_day({}), mtw.list_issued({})), ('2026-11-30', '2026-10-16', None, None))
 
+    def test_a_well_title_names_the_operator_and_the_api_number_as_people_type_it(self):
+        self.assertEqual(mtw.well_title('ALBERT NORTH 27-28-29 1H', 'DEVON ENERGY WILLISTON, L.L.C.', 'McKenzie County, ND', '33-053-10793-00-00'),
+                         'ALBERT NORTH 27-28-29 1H · DEVON ENERGY WILLISTON, L.L.C. · McKenzie County, ND · API 33-053-10793')
+        self.assertEqual(mtw.well_title('Old Well 1', None, 'North Dakota', '—'), 'Old Well 1 · North Dakota')      # no operator, no API number
+        self.assertEqual(mtw.well_title('No Api 2', 'Someone', 'Hill County, MT', None), 'No Api 2 · Someone · Hill County, MT')
+        self.assertIn('<title>Vandal 1-16H · Swanson Oil &amp; Gas LLC · Richland County, MT · API 25-083-22812</title>', self.page('25-083-22812'))
+
     def test_a_montana_township_states_no_unit_count(self):
         # The unit and order data is North Dakota's: "0 spacing units" on a Montana township contradicted its land page.
         township = self.page('townships/mt-23n-53e')
