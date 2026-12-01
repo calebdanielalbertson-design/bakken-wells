@@ -158,6 +158,12 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn('<script>alert(1)</script>', html)
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt; 1H', html)
         self.assertIn('EVIL &amp; CO &quot;QUOTES&quot; LLC', html)
+        # the title: the well, its operator, the county and the API number as people type it
+        self.assertRegex(html, r'<title>[^<·]+ · [^<·]+ · [A-Za-z ]+ County, ND · API \d\d-\d{3}-\d{5}</title>')
+        titles = [re.search(r'<title>(.*?)</title>', q.read_text(encoding='utf-8')).group(1) for q in (self.out / 'wells').glob('*/index.html')]
+        self.assertTrue(any(title.startswith('&lt;script&gt;alert(1)&lt;/script&gt; 1H · ') for title in titles), 'a hostile name is escaped in its own title')
+        self.assertTrue(any(' · EVIL &amp; CO &quot;QUOTES&quot; LLC · ' in title for title in titles), 'a hostile operator is escaped in the title')
+        self.assertFalse(any('<' in title for title in titles))
         parser = WellCounter()
         parser.feed(html)
         self.assertEqual(parser.h1, 1)
