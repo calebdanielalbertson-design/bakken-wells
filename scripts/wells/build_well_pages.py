@@ -531,7 +531,7 @@ def well_page(ctx, w):
     api_text = w['api_display'] or (format_api(w['api_full']) if w['api_full'] else '—')
     county_label = f'{w["county"]} County' if w['county'] else 'North Dakota'
     type_gloss = CODES['type'].get(w['type'])
-    description = (f'{w["display_name"]}: {(type_gloss.lower() + " well") if type_gloss else "well"} operated by {w["operator"] or "an unlisted operator"} '
+    description = (f'{w["display_name"]}: {(type_gloss.lower().replace("co2", "CO2") + " well") if type_gloss else "well"} operated by {w["operator"] or "an unlisted operator"} '
                    f'in {county_label}, North Dakota. NDIC file {w["file"]}, API {api_text}. Status: {status_text(w["status"])}. '
                    'Location, map links and nearby wells.')
     title = mtw.well_title(w['display_name'], w['operator'], f'{county_label}, ND' if w['county'] else 'North Dakota', api_text)

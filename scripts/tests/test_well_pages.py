@@ -302,5 +302,32 @@ class BuildTests(unittest.TestCase):
                 self.assertIn(tag, page_path.read_text(encoding='utf-8'), page_path)
 
 
+class StateCodeListsTest(unittest.TestCase):
+    """codes.json against the state's own definitions of well status and well type (supplied by the owner 2026-12-04)."""
+
+    STATUS = 'A AB DRL DRY EXP IA IAW LOC LOCR NC NCW NJ PA PANF PNC PNS TA TAI TAO TASC TATD'.split()
+    TYPE = 'AGD AI ALTI CBM CO2I CO2S DF DFP GASC GASD GASN GI GS INJP IT MWOG MWUI NJ OG SFI ST SWD WI WS'.split()
+
+    def test_every_state_code_has_words_and_nothing_else_is_listed(self):
+        self.assertEqual(sorted(bwp.CODES['status']), sorted(self.STATUS + ['CONFIDENTIAL']))     # CONFIDENTIAL is the layer's, not a state code
+        self.assertEqual(sorted(bwp.CODES['type']), sorted(self.TYPE))                            # no STRAT, DRY or AGI: the state has ST and AGD
+        for words in list(bwp.CODES['status'].values()) + list(bwp.CODES['type'].values()):
+            self.assertTrue(words and words[0].isupper() and not words.endswith('.'), words)
+
+    def test_codes_read_as_the_state_defines_them(self):
+        self.assertEqual(bwp.status_text('TAO'), 'Temporarily abandoned for observation (TAO)')
+        self.assertEqual(bwp.status_text('TASC'), 'Temporarily abandoned, surface casing set (TASC)')
+        self.assertEqual(bwp.status_text('PANF'), 'Plugging and abandonment not finished (PANF)')
+        self.assertEqual(bwp.status_text('PNS'), 'Permit suspended (PNS)')
+        self.assertEqual(bwp.status_text('LOCR'), 'Permitted re-entry of a plugged well (LOCR)')
+        self.assertEqual(bwp.status_text('AB'), 'Abandoned, shut in more than 12 months (AB)')
+        self.assertEqual(bwp.status_text('IA'), 'Inactive, shut in 3 to 12 months (IA)')
+        self.assertEqual(bwp.type_text('GASD'), 'Dry gas (GASD)')
+        self.assertEqual(bwp.type_text('ST'), 'Stratigraphic test (ST)')
+        self.assertEqual(bwp.type_text('CO2I'), 'CO2 injection (CO2I)')
+        self.assertEqual(bwp.status_text('ZZZ'), 'ZZZ')                                           # an unknown code is shown as published
+        self.assertEqual(bwp.status_text('Producing'), 'Producing')                               # Montana's words pass through
+
+
 if __name__ == '__main__':
     unittest.main()
