@@ -243,6 +243,20 @@ class BuildTests(unittest.TestCase):
         self.assertIn('Permitted locations not yet drilled', county) if 'LOC' in county else None
         self.assertIn('<h1>', county)
 
+    def test_follow_links_on_well_operator_and_county_pages(self):
+        feed = 'https://bakkensubsurface.com/feeds/changes.xml'
+        page = next((self.out / 'wells').glob('33-*/index.html'))
+        html = page.read_text(encoding='utf-8')
+        self.assertIn(f'href="{feed}?well={page.parent.name}">Follow changes to this well</a>', html)
+        self.assertIn('<link rel="alternate" type="application/atom+xml"', html)
+        for kind, query in (('operators', 'operator='), ('counties', 'county=')):
+            pages = [p for p in (self.out / kind).glob('*/index.html') if not p.parent.name.startswith('unknown')]
+            self.assertTrue(pages)
+            for p in pages:
+                self.assertIn(f'href="{feed}?{query}', p.read_text(encoding='utf-8'), p)
+        county = next(p for p in (self.out / 'counties').glob('*/index.html') if not p.parent.name.startswith('unknown'))
+        self.assertIn('&amp;state=ND"', county.read_text(encoding='utf-8'))
+
     def test_sitemap_lastmod_is_the_dmr_file_date_when_known(self):
         ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
         # the fixture's download record has no Last-Modified: the retrieval date is the fallback
