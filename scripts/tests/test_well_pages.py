@@ -95,6 +95,26 @@ class NearbyTests(unittest.TestCase):
         self.assertEqual(found, ['2', '3'])
         self.assertTrue(all(miles <= b.NEARBY_MILES for miles, _ in wells[0]['nearby']))
 
+    def test_operators_in_the_area_count_active_north_dakota_wells(self):
+        from wells import build_well_pages as b
+        north = 1.0 / 69.0
+        wells = [dict(file='1', lat=47.8, lon=-103.2, status='A', operator='Alpha Oil'),
+                 dict(file='2', lat=47.8 + north, lon=-103.2, status='A', operator='Beta Energy'),
+                 dict(file='3', lat=47.8 + 2 * north, lon=-103.2, status='A', operator='Beta Energy'),
+                 dict(file='4', lat=47.8 - north, lon=-103.2, status='PA', operator='Gamma Inc'),      # plugged: not counted
+                 dict(file='5', lat=47.8 - north, lon=-103.2, status='A', operator='Delta MT', state='MT'),  # Montana: not counted
+                 dict(file='6', lat=47.8 + 5 * north, lon=-103.2, status='A', operator='Far Away LLC'),  # beyond 3 miles
+                 dict(file='7', lat=47.8, lon=-103.2, status='A', operator='', state='MT')]
+        for w in wells:
+            w.update(slug=f'well-{w["file"]}', display_name=f'Well {w["file"]}')
+        b.compute_nearby(wells)
+        self.assertEqual(wells[0]['area_operators'], [('Beta Energy', 2)])
+        self.assertEqual(wells[6]['area_operators'], [], 'Montana pages carry no operators list')
+        page = b.nearby_panel({'well_root': '/wells', 'base_path': ''}, dict(wells[0], state='ND'))
+        self.assertIn('Operators within 3 miles', page)
+        self.assertIn('href="/operators/beta-energy/"', page)
+        self.assertIn('2 active wells', page)
+
 
 class BuildTests(unittest.TestCase):
     @classmethod

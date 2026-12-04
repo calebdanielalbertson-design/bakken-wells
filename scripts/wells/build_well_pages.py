@@ -58,6 +58,7 @@ WELLS_PER_SITEMAP = 10000
 LAYOUTS = ('pages', 'site')
 NEARBY_MILES = 3.0
 NEARBY_LIMIT = 8
+AREA_OPERATORS_LIMIT = 6
 
 # Canonical field -> candidate DBF names (lower case), first present wins. Confirmed in the
 # October 2026 OGD_Wells layer: fileno, api, well_name, operator, status. The rest are best
@@ -357,6 +358,9 @@ def compute_nearby(wells):
     for w in located:
         cx, cy = int(w['lat'] // cell_lat), int(w['lon'] // cell_lon)
         found = []
+        # Operators in the area: active North Dakota wells (status A) within the same radius, by operator of record.
+        area = Counter()
+        count_area = w.get('state') != 'MT'
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1):
                 for other in grid.get((cx + dx, cy + dy), ()):
@@ -367,10 +371,14 @@ def compute_nearby(wells):
                     miles = math.hypot(dlat, dlon)
                     if miles <= NEARBY_MILES:
                         found.append((miles, other))
+                        if count_area and other.get('status') == 'A' and other.get('state') != 'MT':
+                            area[other.get('operator') or 'Unknown operator'] += 1
         found.sort(key=lambda item: (item[0], item[1]['file']))
         w['nearby'] = [(round(m, 2), o) for m, o in found[:NEARBY_LIMIT]]
+        w['area_operators'] = sorted(area.items(), key=lambda item: (-item[1], item[0]))[:AREA_OPERATORS_LIMIT]
     for w in wells:
         w.setdefault('nearby', [])
+        w.setdefault('area_operators', [])
 
 
 def group_operators(wells):
@@ -597,7 +605,14 @@ def nearby_panel(ctx, w):
             dist = f'{miles * 5280:,.0f} ft' if miles < 0.25 else f'{miles:.1f} mi'
             other_state = ' · Montana' if other.get('state') == 'MT' and w.get('state') != 'MT' else (' · North Dakota' if w.get('state') == 'MT' and other.get('state') != 'MT' else '')
             items.append(f'<li><a href="{ctx["well_root"]}/{other["slug"]}/">{esc(other["display_name"])}<small>{esc(other["operator"] or "Unknown operator")} · {esc(status_text(other["status"]))}{other_state}</small></a><span class="dist">{dist}</span></li>')
-        return f'<section class="panel"><h2>Nearby wells</h2><ul class="nearby">{"".join(items)}</ul><p class="note">Closest published well heads within {NEARBY_MILES:g} miles; wells on one pad share a location.</p></section>'
+        area = ''
+        if w.get('area_operators'):
+            base = ctx['base_path']
+            ops = ''.join(f'<li><a href="{base}/operators/{slugify(name)}/">{esc(name)}</a> <small>{n:,} active well{"" if n == 1 else "s"}</small></li>'
+                          for name, n in w['area_operators'])
+            area = (f'<h3>Operators within {NEARBY_MILES:g} miles</h3><ul class="plain area-operators">{ops}</ul>'
+                    f'<p class="note">Active wells (status A) within {NEARBY_MILES:g} miles of this well head, by operator of record.</p>')
+        return f'<section class="panel"><h2>Nearby wells</h2><ul class="nearby">{"".join(items)}</ul><p class="note">Closest published well heads within {NEARBY_MILES:g} miles; wells on one pad share a location.</p>{area}</section>'
     return ''
 
 
