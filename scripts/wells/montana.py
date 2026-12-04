@@ -236,11 +236,13 @@ def well_page(ctx, w, *, shell, location_html, nearby_html, production_html, uni
                       'a surveyed path where the well file has been read by machine (not checked by a person), otherwise the state\'s simplified line</small></a>' if in_basin else '')
                    + '<a class="btn" href="/montana/">Montana on Bakken Subsurface<small>The state\'s wells, production and what the site shows</small></a></div>')
     notes = ctx.get('montana_notes') or {}
+    follow = ctx['follow_url'](well=w['slug']) if ctx.get('follow_url') else None
     body = (
         f'<p class="eyebrow">Montana · API {esc(api_text)}</p><h1>{esc(w["display_name"])}</h1>'
         f'<p class="lede">Operated by <b>{esc(w["operator"] or "an unlisted operator")}</b> · {esc(county_label)}, Montana</p>'
         f'<div class="badges">{"".join(badges)}</div>'
-        f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl></section>'
+        + (ctx['follow_line'](follow, 'this well', well=True) if follow else '')
+        + f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl></section>'
         f'<section class="panel"><h2>Location &amp; navigation</h2>{location_html}{viewer_html}</section></div>'
         f'{production_html}{completion_panel(w, notes, ctx["format_date"])}{units_html}{nearby_html}'
         f'<script src="{base}/assets/page.js" defer></script>'
@@ -263,7 +265,7 @@ def well_page(ctx, w, *, shell, location_html, nearby_html, production_html, uni
         jsonld[0]['geo'] = {'@type': 'GeoCoordinates', 'latitude': round(w['lat'], 5), 'longitude': round(w['lon'], 5)}
     crumbs = [('Wells', f'{base}/'), (f'{county_label}, MT', f'{base}/counties/{w["county_slug"]}/'), (w['display_name'], None)]
     return shell(ctx, title=title, description=description, path=path, body=body, crumbs=crumbs, jsonld=jsonld,
-                 sources=montana_sources(ctx))
+                 sources=montana_sources(ctx), feed=(follow, f'Changes to {w["display_name"]}') if follow else None)
 
 
 # Site layout only, like the two daily dates (build_well_pages.DATE_RETRIEVED): the bakkensubsurface.com Worker fills these

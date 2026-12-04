@@ -22,6 +22,7 @@ import html
 import json
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlencode
 
 VERSION = 1
 KEEP_DAYS = 45
@@ -29,9 +30,28 @@ DAY_EVENT_LIMIT = 3000      # a day with more (a re-keyed layer, say) keeps its 
 PAGE_DAYS = 14
 PAGE_ROWS = 150
 SITE = 'https://bakkensubsurface.com'
+# The site's Worker filters this feed by well, operator, county or area (bakken-site worker/feeds.js): the follow links.
+FOLLOW_FEED = SITE + '/feeds/changes.xml'
 KINDS = [('new', 'New wells and permits'), ('status', 'Status changes'), ('operator', 'Operator changes'),
          ('renamed', 'Renamed'), ('removed', 'No longer listed')]
 esc = html.escape
+
+
+def follow_url(**params) -> str:
+    """The filtered feed for one well (well=slug), operator (operator=slug) or county (county=name, state=ND|MT)."""
+    return FOLLOW_FEED + '?' + urlencode({k: v for k, v in params.items() if v})
+
+
+def follow_line(url: str, what: str, *, well: bool = False) -> str:
+    """The Follow link under a page's heading."""
+    kinds = 'Status, operator and name changes' if well else 'New permits, status and operator changes'
+    return (f'<p class="follow-line"><a href="{esc(url)}">Follow changes to {esc(what)}</a> '
+            f'<small>{kinds} in a feed reader, no sign-up · <a href="{SITE}/follow/">how it works</a></small></p>')
+
+
+def feed_link(url: str, title: str) -> str:
+    """<head> link that lets a feed reader find the follow feed from the page's own address."""
+    return f'<link rel="alternate" type="application/atom+xml" title="{esc(title)}" href="{esc(url)}">'
 
 
 def read_json(path):
@@ -184,7 +204,8 @@ def page_body(feed, *, well_root: str) -> str:
              'found by comparing each daily build of the index with the one before.</p>'
              f'<p class="note">A day is the date of the build, not the date the state recorded the change. The last {KEEP_DAYS} days are in '
              f'<a href="{well_root}/changes/index.json">the feed (JSON)</a> and <a href="{well_root}/changes/feed.xml">the Atom feed</a> for a reader, '
-             'and at <code>/api/v1/changes</code>.</p>')
+             'and at <code>/api/v1/changes</code>. To follow one well, operator, county or area, '
+             f'<a href="{SITE}/follow/">make a feed link</a>.</p>')
     return intro + (''.join(blocks) or '<section class="panel"><p class="note">No changes recorded yet.</p></section>')
 
 

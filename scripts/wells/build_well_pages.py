@@ -460,7 +460,8 @@ def format_number(value, unit=''):
     return f'{text}{unit}'
 
 
-def shell(ctx, *, title, description, path, body, crumbs=None, jsonld=None, robots=None, current=None, sources=None):
+def shell(ctx, *, title, description, path, body, crumbs=None, jsonld=None, robots=None, current=None, sources=None, feed=None):
+    """feed: (url, title) of the page's follow feed, linked in <head> for feed readers."""
     base = ctx['base_path']
     canonical = ctx['base_url'] + path
     nav = [('/', 'Find a well', 'search'), ('/operators/', 'Operators', 'operators'), ('/counties/', 'Counties', 'counties'),
@@ -476,6 +477,8 @@ def shell(ctx, *, title, description, path, body, crumbs=None, jsonld=None, robo
     if jsonld:
         ld = '<script type="application/ld+json">' + json.dumps(jsonld, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + '</script>'
     robots_meta = f'<meta name="robots" content="{robots}">' if robots else ''
+    if feed:
+        robots_meta += chg.feed_link(*feed)
     if ctx.get('layout') == 'site':
         # Served from Workers KV by the bakkensubsurface.com Worker, which swaps the two markers for the
         # site's own header and footer (bakken-site worker/wells.js; contract in Bakken HQ/wells/kv-contract.md).
@@ -620,10 +623,11 @@ def nearby_panel(ctx, w):
 def well_page_rest(ctx, w, *, path, api_text, county_label, description, title, facts_html, badges, location_html, viewer_html, nearby_html, attributes_html):
     base = ctx['base_path']
     type_gloss = CODES['type'].get(w['type'])
+    follow = chg.follow_url(well=w['slug'])
     body = (
         f'<p class="eyebrow">NDIC file {esc(w["file"])} · API {esc(api_text)}</p><h1>{esc(w["display_name"])}</h1>'
         f'<p class="lede">Operated by <b>{esc(w["operator"] or "an unlisted operator")}</b> · {esc(county_label)}, North Dakota</p>'
-        f'<div class="badges">{"".join(badges)}</div>'
+        f'<div class="badges">{"".join(badges)}</div>{chg.follow_line(follow, "this well", well=True)}'
         f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl>'
         '<p class="note">Letters in brackets are NDIC\'s own codes for the status and well type.</p></section>'
         f'<section class="panel"><h2>Location &amp; navigation</h2>{location_html}{viewer_html}</section></div>'
@@ -646,7 +650,8 @@ def well_page_rest(ctx, w, *, path, api_text, county_label, description, title, 
     if w['lat'] is not None:
         jsonld[0]['geo'] = {'@type': 'GeoCoordinates', 'latitude': round(w['lat'], 5), 'longitude': round(w['lon'], 5)}
     crumbs = [('Wells', f'{base}/'), (county_label, f'{base}/counties/{w["county_slug"]}/'), (w['display_name'], None)]
-    return shell(ctx, title=title, description=description, path=path, body=body, crumbs=crumbs, jsonld=jsonld)
+    return shell(ctx, title=title, description=description, path=path, body=body, crumbs=crumbs, jsonld=jsonld,
+                 feed=(follow, f'Changes to {w["display_name"]}'))
 
 
 def well_list(ctx, wells, with_operator=False):
@@ -677,14 +682,17 @@ def operator_page(ctx, op):
         f'<section class="panel"><h2><a href="{base}/counties/{slug}/">{esc(county)}</a> <small class="mono">{len(group):,}</small></h2>{well_list(ctx, group)}</section>'
         for (county, slug), group in sorted(by_county.items(), key=lambda item: (-len(item[1]), item[0])))
     mine = states_of(wells)
+    follow = chg.follow_url(operator=op['slug']) if op['slug'] != 'unknown-operator' else None
     where = 'the NDIC wells layer' if mine == ['ND'] else ('the Montana Board\'s well list' if mine == ['MT'] else 'the NDIC wells layer and the Montana Board\'s well list')
     body = (f'<p class="eyebrow">Operator</p><h1>{esc(op["name"])}</h1>'
             f'<p class="lede">{len(wells):,} well records in {where}, as published under this operator name.</p>'
+            + (chg.follow_line(follow, op['name']) if follow else '')
             + kpis([(f'{len(wells):,}', 'wells'), (f'{active:,}', 'active'), (f'{plugged:,}', 'plugged or abandoned'), (f'{permitted:,}', 'permitted, not drilled'), (f'{len(by_county):,}', 'counties')])
             + f'<div class="grid" style="grid-template-columns:1fr">{sections}</div>')
     description = f'{op["name"]}: {len(wells):,} {state_words(mine)} well records ({active:,} active) across {len(by_county)} counties, with a page for every well.'
     return shell(ctx, title=f'{op["name"]} · wells in {state_words(mine)}', description=description, path=path, body=body,
-                 crumbs=[('Wells', f'{base}/'), ('Operators', f'{base}/operators/'), (op['name'], None)], current='operators')
+                 crumbs=[('Wells', f'{base}/'), ('Operators', f'{base}/operators/'), (op['name'], None)], current='operators',
+                 feed=(follow, f'Changes to {op["name"]} wells') if follow else None)
 
 
 def county_page(ctx, county, operators, townships=None):
@@ -694,11 +702,13 @@ def county_page(ctx, county, operators, townships=None):
     active = sum(1 for w in wells if tws.is_active(w))
     permitted = [w for w in wells if tws.is_permit_only(w)]
     state_name = STATE_NAMES[county.get('state') or 'ND']
+    follow = None if county['name'].startswith('Unknown') else chg.follow_url(county=county['name'], state=county.get('state') or 'ND')
     recent = sorted((w for w in wells if 'spud' in w['extras']), key=lambda w: w['extras']['spud'], reverse=True)[:100]
     ops = ''.join(f'<li><a href="{base}/operators/{slug}/">{esc(operators[slug]["name"])}</a> <small>{count:,}</small></li>'
                   for slug, count in county['operators'].most_common())
     body = (f'<p class="eyebrow">County</p><h1>{esc(county["name"])}</h1>'
             f'<p class="lede">{len(wells):,} well records in {esc(county["name"])}, {state_name}.</p>'
+            + (chg.follow_line(follow, f'{county["name"]} County') if follow else '')
             + kpis([(f'{len(wells):,}', 'wells'), (f'{active:,}', 'active'), (f'{len(permitted):,}', 'permitted, not drilled'), (f'{len(county["operators"]):,}', 'operators')])
             + f'<div class="cols"><section class="panel"><h2>Operators</h2><ul class="plain">{ops}</ul></section>'
             + tws.county_townships_panel(ctx, county['slug'], townships or {})
@@ -707,7 +717,8 @@ def county_page(ctx, county, operators, townships=None):
             + '</div><p class="note">Every well in this county has its own page; use the search or an operator page to reach the rest.</p>')
     description = f'{county["name"]}, {state_name}: {len(wells):,} well records, {active:,} active, {len(permitted):,} permitted locations, with operators and a page for every well.'
     return shell(ctx, title=f'{county["name"]} · wells in {state_name}', description=description, path=path, body=body,
-                 crumbs=[('Wells', f'{base}/'), ('Counties', f'{base}/counties/'), (county['name'], None)], current='counties')
+                 crumbs=[('Wells', f'{base}/'), ('Counties', f'{base}/counties/'), (county['name'], None)], current='counties',
+                 feed=(follow, f'Changes in {county["name"]} County, {state_name}') if follow else None)
 
 
 def montana_tile(source) -> tuple[str, str]:
@@ -824,7 +835,8 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
            'source_date': source_date, 'built': started.date().isoformat(), 'has_data': False,
            'site_verification': None if site else ((site_verification or '').strip() or None),
            'layout': layout, 'prefix': prefix['ND'] if site else '', 'well_dir': '' if site else '/wells',
-           'format_date': format_date, 'legal_link': tws.legal_link, 'land_href': tws.land_href}
+           'format_date': format_date, 'legal_link': tws.legal_link, 'land_href': tws.land_href,
+           'follow_url': chg.follow_url, 'follow_line': chg.follow_line}
     if land_index and site:
         # Which sections have a land page on the site (its /land/index-v1.json), so a well can link to its own.
         ctx['land_pages'] = tws.land_pages(json.loads(Path(land_index).read_text(encoding='utf-8')))

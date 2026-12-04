@@ -148,6 +148,18 @@ class MontanaPagesTest(unittest.TestCase):
         self.assertIn('has no production rows', permit)
         self.assertNotIn('<h2>Completion report</h2>', permit)
 
+    def test_follow_links_name_the_well_the_county_and_the_operator(self):
+        feed = 'https://bakkensubsurface.com/feeds/changes.xml'
+        well = self.page('25-083-22812')
+        self.assertIn(f'<a href="{feed}?well=25-083-22812">Follow changes to this well</a>', well)
+        self.assertIn(f'<link rel="alternate" type="application/atom+xml" title="Changes to ', well)
+        self.assertEqual(well.count('class="follow-line"'), 1)
+        county = self.page('counties/mt-richland')
+        self.assertIn(f'href="{feed}?county=Richland&amp;state=MT"', county)      # both states have a Richland County
+        operator = self.page('operators/swanson-oil-gas-llc')
+        self.assertIn(f'href="{feed}?operator=swanson-oil-gas-llc"', operator)
+        self.assertIn('href="https://bakkensubsurface.com/follow/"', self.page('changes'))
+
     def test_counties_operators_and_search(self):
         county = self.page('counties/mt-richland')
         self.assertIn('well records in Richland, Montana', county)
