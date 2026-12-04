@@ -42,6 +42,7 @@ scripts/wells/shapefile.py        standard-library reader for the DBF and SHP po
 scripts/wells/build_well_pages.py turns the layer into the static site described above
 scripts/wells/units.py            spacing-unit and order pages from the pipeline's data file (--data)
 scripts/wells/changed.py          tells a scheduled run whether anything changed since the live build
+scripts/wells/fracfocus.py        frac jobs from a FracFocus CSV download saved by hand (--frac)
 scripts/wells/hours.py            tells a run to wait when it starts inside Central business hours
 scripts/wells/fixture.py          synthetic OGD_Wells-shaped archives and a small data file for tests and previews
 scripts/wells/codes.json          plain-language readings of NDIC status and well-type codes (edit freely)
@@ -213,6 +214,30 @@ divided by the share), and overlapping units on a switch. The block states first
 neighbourhood comparison and not a type curve: geometric membership, overlapping units not
 additive, wells of different vintage, lateral and design, volumes as first reported. The only
 static hooks are `data-acres` on each unit in a well page's list and the module tag.
+
+## Frac jobs (FracFocus)
+
+Each well with a disclosure in the FracFocus Chemical Disclosure Registry has a **Frac jobs** panel:
+job start and end dates, true vertical depth, base water volume (gallons) and, where disclosed,
+non-water base volume, with the operator as disclosed. A well can have more than one disclosure
+(a refrac or a corrected filing); they are listed oldest first. Values are shown as disclosed and
+are not converted or rounded, as FracFocus asks. The ingredient lists are not used.
+
+FracFocus publishes its data as a bulk CSV download behind a terms-of-use page, so the download is
+saved by hand and this repository never fetches it. `scripts/wells/fracfocus.py` reads only the
+`DisclosureList` files from the saved zip, keeps North Dakota (API 33) and Montana (API 25) wells,
+and writes `well-frac.json.gz`, keyed by the 10-digit API number (about 0.8 MB). It is published as
+an asset of the `well-index-data` release, which the workflow downloads like the other data files;
+`changed.py` treats a newer file as a reason to rebuild.
+
+```
+python scripts/wells/fracfocus.py --zip FracFocusCSV_2026-11-14.zip --out work/data/well-frac.json.gz
+gh release upload well-index-data work/data/well-frac.json.gz --clobber --repo calebdanielalbertson-design/bakken-wells
+```
+
+The first file (December 2026) is from the download of November 14, 2026: 18,785 disclosures on
+17,680 North Dakota wells and 1,004 on Montana wells, with jobs ending through November 4, 2026.
+Refresh it whenever a new download is saved.
 
 ## bakkensubsurface.com/wells/: both states, served by the site's Worker
 

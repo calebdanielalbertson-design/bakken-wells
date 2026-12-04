@@ -138,6 +138,12 @@ jobs:
           else
             echo "::warning::No well-production asset; building without production panels"
           fi
+          # Frac jobs from FracFocus (scripts/wells/fracfocus.py, from a download saved by hand). Optional.
+          if gh release download well-index-data --repo "$GITHUB_REPOSITORY" --pattern 'well-frac.json.gz' --dir work/data; then
+            args="$args --frac work/data/well-frac.json.gz"
+          else
+            echo "::warning::No well-frac asset; building without frac job panels"
+          fi
           # Montana (only for bakkensubsurface.com/wells/): every well in the Montana Board's well list, built by the
           # pipeline's explorer/prepare_montana_well_index.py from the Board's free files and uploaded by hand; its well
           # records are refreshed once a week from the Board's online database (montana-records.yml, which shares this
@@ -180,7 +186,7 @@ jobs:
             --provenance work/dmr/download-provenance.json \
             --generator "$GITHUB_SHA" \
             $(test -f work/data/well-index-data.json.gz && echo "--data work/data/well-index-data.json.gz") \
-            $(test -f work/data/well-production.json.gz && echo "--production work/data/well-production.json.gz") \
+            $(test -f work/data/well-production.json.gz && echo "--production work/data/well-production.json.gz")             $(test -f work/data/well-frac.json.gz && echo "--frac work/data/well-frac.json.gz") \
             $montana \
             --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
