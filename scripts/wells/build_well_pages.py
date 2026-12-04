@@ -38,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from wells import montana as mtw  # noqa: E402
 from wells import production as prod  # noqa: E402
+from wells import fracfocus as ff  # noqa: E402
 from wells import townships as tws  # noqa: E402
 from wells import units as dsu  # noqa: E402
 from wells import well_json as wjson  # noqa: E402
@@ -626,7 +627,7 @@ def well_page_rest(ctx, w, *, path, api_text, county_label, description, title, 
         f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl>'
         '<p class="note">Letters in brackets are NDIC\'s own codes for the status and well type.</p></section>'
         f'<section class="panel"><h2>Location &amp; navigation</h2>{location_html}{viewer_html}</section></div>'
-        f'{prod.well_production_panel(ctx, w)}{dsu.well_units_panel(ctx, w)}{nearby_html}{attributes_html}'
+        f'{prod.well_production_panel(ctx, w)}{ff.frac_panel(ctx, w)}{dsu.well_units_panel(ctx, w)}{nearby_html}{attributes_html}'
         f'<script src="{base}/assets/page.js" defer></script>'
         + (f'<script type="module" src="{base}/assets/production.js"></script>' if w.get('production') else '')
         + (f'<script type="module" src="{base}/assets/compare.js"></script>' if ctx.get('production') and w.get('units') else '')
@@ -785,7 +786,7 @@ def sitemap_urlset(entries):
 
 
 def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path | None = None, data: Path | None = None, generator: str | None = None,
-          site_verification: str | None = None, production: Path | None = None, layout: str = 'pages', montana: Path | None = None,
+          site_verification: str | None = None, production: Path | None = None, frac: Path | None = None, layout: str = 'pages', montana: Path | None = None,
           previous_index: Path | None = None, previous_changes: Path | None = None, land_index: Path | None = None):
     started = datetime.now(timezone.utc)
     wells, report = load_sources(source, limit=limit)
@@ -843,6 +844,11 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
         prod_stats = prod.attach(wells, prod_data)
         ctx['production'] = {'firstMonth': prod_data['months'][0], 'lastMonth': prod_data['months'][-1], 'generated': prod_data.get('generated'),
                              'pdf': (prod_data.get('coverage') or {}).get('pdf')}
+    frac_data, frac_stats = None, {}
+    if frac:
+        frac_data = ff.load_frac(frac)
+        frac_stats = ff.attach(wells, frac_data)
+        ctx['frac'] = {'downloaded': frac_data['source'].get('downloaded'), 'generated': frac_data.get('generated')}
 
     townships = tws.attach(wells, units, prefix=prefix)
     ctx['states'] = states_of(wells)
@@ -868,7 +874,7 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
     for w in wells:
         if w.get('state') == 'MT':
             page = mtw.well_page(ctx, w, shell=shell, location_html=location_panel(w), nearby_html=nearby_panel(ctx, w),
-                                 production_html=prod.well_production_panel(mt_ctx, w))
+                                 production_html=prod.well_production_panel(mt_ctx, w) + ff.frac_panel(ctx, w))
         else:
             page = well_page(ctx, w)
         write(out / ctx['well_dir'].strip('/') / w['slug'] / 'index.html', page)
@@ -995,6 +1001,8 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
                         'pdfFirstMonth': (prod.pdf_span(ctx['production']) or (None, None))[0],
                         'pdfLastMonth': (prod.pdf_span(ctx['production']) or (None, None))[1],
                         **prod_stats} if prod_data else None),
+        'frac': ({'file': Path(frac).name, 'generated': frac_data.get('generated'), 'source': frac_data.get('source'),
+                  'counts': frac_data.get('counts'), **frac_stats} if frac_data else None),
         'seconds': round((datetime.now(timezone.utc) - started).total_seconds(), 1),
     })
     write(out / 'build.json', json.dumps(report, indent=2, default=str) + '\n')
@@ -1069,6 +1077,7 @@ def main(argv=None) -> int:
     parser.add_argument('--summary', type=Path, help='append a Markdown build summary to this file (GitHub step summary)')
     parser.add_argument('--data', type=Path, help='well-index-data.json.gz from the pipeline: adds spacing-unit and order pages')
     parser.add_argument('--production', type=Path, help='well-production.json.gz from the pipeline: adds the production panel to well pages')
+    parser.add_argument('--frac', type=Path, help='well-frac.json.gz from scripts/wells/fracfocus.py: adds the Frac jobs panel to well pages')
     parser.add_argument('--generator', help='commit the generator runs from, recorded in build.json (GITHUB_SHA)')
     parser.add_argument('--site-verification', default=os.environ.get('GOOGLE_SITE_VERIFICATION'),
                         help='content of the google-site-verification meta tag Search Console asked for (default: $GOOGLE_SITE_VERIFICATION)')
@@ -1080,7 +1089,7 @@ def main(argv=None) -> int:
         parser.error('--source and --out are required (or use --inspect)')
     try:
         report = build(args.source, args.out, args.base_url, limit=args.limit, summary=args.summary, data=args.data, generator=args.generator,
-                       site_verification=args.site_verification, production=args.production, layout=args.layout, montana=args.montana,
+                       site_verification=args.site_verification, production=args.production, frac=args.frac, layout=args.layout, montana=args.montana,
                        previous_index=args.previous_index, previous_changes=args.previous_changes, land_index=args.land_index)
     except (BuildError, FileNotFoundError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)

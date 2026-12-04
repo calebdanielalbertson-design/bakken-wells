@@ -115,6 +115,12 @@ table.units td.num small{display:block;color:var(--muted);font-family:var(--sans
 table.production th:not(:first-child),table.production td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 table.production th:first-child{padding-left:0}
 table.units a{text-decoration:none;font-weight:600}
+/* Frac jobs (fracfocus.py): readable columns that scroll sideways in their .scroll box on a phone, not letters stacked. */
+table.frac{min-width:600px}
+table.frac th,table.frac td{overflow-wrap:normal}
+table.frac td:nth-child(-n+2){white-space:nowrap}
+table.frac th.num{white-space:normal}
+table.frac td:last-child{min-width:11rem}
 .timeline{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .timeline li{display:grid;grid-template-columns:110px 1fr;gap:2px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:#fff;font-size:14px}
 .timeline time{color:var(--muted);font-family:var(--mono);font-size:13px;grid-row:span 3}

@@ -37,7 +37,7 @@ def data_generated(path: Path | None):
         return json.load(handle).get('generated')
 
 
-def compare(live: dict, provenance: dict, generated, generator, production_generated=None, montana_generated=None):
+def compare(live: dict, provenance: dict, generated, generator, production_generated=None, montana_generated=None, frac_generated=None):
     """Returns (unchanged, lines). Every input that differs or cannot be compared is a change.
     montana_generated: compared only when given (the build for bakkensubsurface.com/wells/ carries Montana; GitHub Pages does not)."""
     lines = []
@@ -60,6 +60,11 @@ def compare(live: dict, provenance: dict, generated, generator, production_gener
     same = live_production == production_generated
     unchanged &= same
     lines.append(f'production feed: {"unchanged" if same else "changed"} ({production_generated or "none"} vs live {live_production or "none"})')
+    if frac_generated:
+        live_frac = (live.get('frac') or {}).get('generated')
+        same = live_frac == frac_generated
+        unchanged &= same
+        lines.append(f'frac jobs: {"unchanged" if same else "changed"} ({frac_generated} vs live {live_frac or "none"})')
     if montana_generated:
         live_montana = (live.get('montana') or {}).get('generated')
         same = live_montana == montana_generated
@@ -80,6 +85,7 @@ def main(argv=None) -> int:
     parser.add_argument('--data', type=Path, help='well-index-data.json.gz, if the build will use one')
     parser.add_argument('--production', type=Path, help='well-production.json.gz, if the build will use one')
     parser.add_argument('--montana', type=Path, help='montana-well-index.json.gz, if the build will use one')
+    parser.add_argument('--frac', type=Path, help='well-frac.json.gz, if the build will use one')
     parser.add_argument('--generator', help='commit the generator runs from (GITHUB_SHA)')
     parser.add_argument('--github-output', type=Path, help='append unchanged=true|false to this file')
     args = parser.parse_args(argv)
@@ -88,7 +94,8 @@ def main(argv=None) -> int:
         provenance = read_json(str(args.provenance))
         generated = data_generated(args.data)
         production_generated = data_generated(args.production)
-        unchanged, lines = compare(live, provenance, generated, args.generator, production_generated, data_generated(args.montana))
+        unchanged, lines = compare(live, provenance, generated, args.generator, production_generated, data_generated(args.montana),
+                                  data_generated(args.frac))
     except Exception as error:  # noqa: BLE001 - any failure means "rebuild", never "skip"
         unchanged, lines = False, [f'could not compare with the live site ({error.__class__.__name__}: {error}); rebuilding']
     for line in lines:
