@@ -43,6 +43,7 @@ from wells import townships as tws  # noqa: E402
 from wells import units as dsu  # noqa: E402
 from wells import well_json as wjson  # noqa: E402
 from wells import changes as chg  # noqa: E402
+from wells import sections as secs  # noqa: E402
 from wells.shapefile import load_layer  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -924,6 +925,9 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
     write(out / '404.html', not_found)
     if site:
         write(out / 'stamp.json', wjson.stamp(ctx, report, layer_date))
+        # Where each township's sections lie, for land feeds (/feeds/changes.xml?t=&r=&s= on the site; scripts/wells/sections.py)
+        section_data, report['sections'] = secs.build(townships, built=ctx['built'])
+        write(out / 'sections.json', json.dumps(section_data, separators=(',', ':')))
 
     statuses = sorted({w['status'] for w in wells})
     types = sorted({w['type'] for w in wells})
