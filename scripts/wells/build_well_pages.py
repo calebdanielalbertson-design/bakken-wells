@@ -629,7 +629,7 @@ def well_page_rest(ctx, w, *, path, api_text, county_label, description, title, 
     body = (
         f'<p class="eyebrow">NDIC file {esc(w["file"])} · API {esc(api_text)}</p><h1>{esc(w["display_name"])}</h1>'
         f'<p class="lede">Operated by <b>{esc(w["operator"] or "an unlisted operator")}</b> · {esc(county_label)}, North Dakota</p>'
-        f'<div class="badges">{"".join(badges)}</div>{chg.follow_line(follow, "this well", well=True)}'
+        f'<div class="badges">{"".join(badges)}</div>{chg.follow_line(follow, "this well", well=True, production=bool((w.get("tags") or {}).get("activity")))}'
         f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl>'
         '<p class="note">Letters in brackets are NDIC\'s own codes for the status and well type.</p></section>'
         f'<section class="panel"><h2>Location &amp; navigation</h2>{location_html}{viewer_html}</section></div>'

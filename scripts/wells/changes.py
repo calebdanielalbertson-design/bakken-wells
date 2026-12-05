@@ -47,9 +47,12 @@ def follow_url(**params) -> str:
     return FOLLOW_FEED + '?' + urlencode({k: v for k, v in params.items() if v})
 
 
-def follow_line(url: str, what: str, *, well: bool = False) -> str:
-    """The Follow link under a page's heading."""
-    kinds = 'Status, production, operator and name changes' if well else 'New permits, status, production and operator changes'
+def follow_line(url: str, what: str, *, well: bool = False, production: bool = False) -> str:
+    """The Follow link under a page's heading. production: the well has an activity tag, so its feed can also carry
+    stop and restart events. Every other page keeps the wording it had, so tags rewrite only the pages that have them."""
+    kinds = 'Status, operator and name changes' if well else 'New permits, status and operator changes'
+    if well and production:
+        kinds = 'Status, production, operator and name changes'
     return (f'<p class="follow-line"><a href="{esc(url)}">Follow changes to {esc(what)}</a> '
             f'<small>{kinds} in a feed reader, no sign-up · <a href="{SITE}/follow/">how it works</a></small></p>')
 

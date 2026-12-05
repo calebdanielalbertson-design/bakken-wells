@@ -246,6 +246,13 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.report['tags']['pattern'], {'steep-decline': 1})
         self.assertEqual(self.report['tags']['activity']['active'], 3)
 
+    def test_only_a_tagged_well_gets_new_follow_wording(self):
+        # a page without tags keeps the words it had, so the first publish with tags rewrites only the tagged wells
+        tagged = (self.out / self.slug('full') / 'index.html').read_text(encoding='utf-8')
+        plain = (self.out / self.slug('none') / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('<small>Status, production, operator and name changes in a feed reader', tagged)
+        self.assertIn('<small>Status, operator and name changes in a feed reader', plain)
+
     def test_a_new_month_makes_feed_events(self):
         # yesterday's index: the same wells, one month earlier in their runs
         live = json.loads((self.out / 'index.json').read_text(encoding='utf-8'))
