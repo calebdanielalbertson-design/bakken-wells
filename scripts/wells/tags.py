@@ -73,7 +73,8 @@ CAVEATS = {
                          'for the well itself in those years.', 'the feed marks the well\'s pool as unit-reported and the well was drilled before the change'),
     'several-pools': ('N pools summed', 'The well reported from more than one pool; the figures shown add them together.', 'two or more named pools in the reports'),
     'status-active-not-producing': ('Listed Active, not producing', f'The state\'s well record lists the well as Active while the monthly reports show no oil or gas '
-                                    f'for {STATUS_ACTIVE_OFF_MONTHS} or more reports in a row. The two records are kept on different dates.',
+                                    f'for {STATUS_ACTIVE_OFF_MONTHS} or more reports in a row. The status is the newer record: the reports come out about '
+                                    'two months behind, so a well that has just restarted shows this until its reports catch up.',
                                     f'status A, an oil or gas well type, and Not active {STATUS_ACTIVE_OFF_MONTHS} or more'),
     'status-off-producing': ('Listed idle or plugged, producing', f'The state\'s well record lists the well as inactive, abandoned or plugged while the monthly '
                              f'reports show oil or gas for {STATUS_OFF_ON_MONTHS} or more reports in a row. The two records are kept on different dates.',
@@ -214,7 +215,8 @@ def status_caveat(w, a, status_text) -> dict | None:
     if w.get('status') == 'A' and a['state'] == 'not-active' and n >= STATUS_ACTIVE_OFF_MONTHS:
         return {'key': 'status-active-not-producing', 'label': 'Listed Active, not producing', 'months': n,
                 'text': f'The state\'s well record lists it as {status_text(w["status"])}, while the monthly reports show no oil or gas for {n:,}{plus} reports in a row '
-                        f'to {prod.month_label(a["asOf"])}. The two records are kept on different dates; neither is corrected here.'}
+                        f'to {prod.month_label(a["asOf"])}. The status is the newer record: the reports come out about two months behind, so a well that '
+                        'has just restarted shows this until its reports catch up. Neither record is corrected here.'}
     if w.get('status') in NOT_PRODUCING_STATUS and a['state'] == 'active' and n >= STATUS_OFF_ON_MONTHS:
         return {'key': 'status-off-producing', 'label': 'Listed idle or plugged, producing', 'months': n,
                 'text': f'The state\'s well record lists it as {status_text(w["status"])}, while the monthly reports show oil or gas for {n:,}{plus} reports in a row '
