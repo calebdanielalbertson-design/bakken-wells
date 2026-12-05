@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from wells import montana as mtw  # noqa: E402
 from wells import production as prod  # noqa: E402
 from wells import fracfocus as ff  # noqa: E402
+from wells import tags as tg  # noqa: E402
 from wells import townships as tws  # noqa: E402
 from wells import units as dsu  # noqa: E402
 from wells import well_json as wjson  # noqa: E402
@@ -632,7 +633,7 @@ def well_page_rest(ctx, w, *, path, api_text, county_label, description, title, 
         f'<div class="grid"><section class="panel"><h2>Well facts</h2><dl class="facts">{facts_html}</dl>'
         '<p class="note">Letters in brackets are NDIC\'s own codes for the status and well type.</p></section>'
         f'<section class="panel"><h2>Location &amp; navigation</h2>{location_html}{viewer_html}</section></div>'
-        f'{prod.well_production_panel(ctx, w)}{ff.frac_panel(ctx, w)}{dsu.well_units_panel(ctx, w)}{nearby_html}{attributes_html}'
+        f'{tg.tags_panel(ctx, w)}{prod.well_production_panel(ctx, w)}{ff.frac_panel(ctx, w)}{dsu.well_units_panel(ctx, w)}{nearby_html}{attributes_html}'
         f'<script src="{base}/assets/page.js" defer></script>'
         + (f'<script type="module" src="{base}/assets/production.js"></script>' if w.get('production') else '')
         + (f'<script type="module" src="{base}/assets/compare.js"></script>' if ctx.get('production') and w.get('units') else '')
@@ -798,7 +799,8 @@ def sitemap_urlset(entries):
 
 
 def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path | None = None, data: Path | None = None, generator: str | None = None,
-          site_verification: str | None = None, production: Path | None = None, frac: Path | None = None, layout: str = 'pages', montana: Path | None = None,
+          site_verification: str | None = None, production: Path | None = None, frac: Path | None = None, pattern: Path | None = None,
+          layout: str = 'pages', montana: Path | None = None,
           previous_index: Path | None = None, previous_changes: Path | None = None, land_index: Path | None = None):
     started = datetime.now(timezone.utc)
     wells, report = load_sources(source, limit=limit)
@@ -862,6 +864,16 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
         frac_data = ff.load_frac(frac)
         frac_stats = ff.attach(wells, frac_data)
         ctx['frac'] = {'downloaded': frac_data['source'].get('downloaded'), 'generated': frac_data.get('generated')}
+    # Tags (scripts/wells/tags.py): activity and caveats from the production feed, the production pattern from its own file.
+    pattern_data, tag_stats = None, {}
+    if pattern:
+        pattern_data = tg.load_pattern(pattern)
+        ctx['pattern_file'] = pattern_data
+        ctx['pattern'] = {'generated': pattern_data.get('generated'), 'rulesVersion': (pattern_data.get('rules') or {}).get('version'),
+                          'window': (pattern_data.get('rules') or {}).get('window')}
+    has_tags = bool(ctx.get('production') or pattern_data)
+    if has_tags:
+        tag_stats = tg.attach(wells, feed=ctx.get('production'), pattern=pattern_data, status_text=status_text)
 
     townships = tws.attach(wells, units, prefix=prefix)
     ctx['states'] = states_of(wells)
@@ -923,6 +935,13 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
     write(out / 'operators' / 'index.html', operators_html)
     write(out / 'counties' / 'index.html', counties_html)
     write(out / '404.html', not_found)
+    if has_tags:
+        # What each tag means and how it is assigned: for programs and for people. No dates in either.
+        write(out / ctx['well_dir'].strip('/') / 'tags.json', json.dumps(tg.dictionary(ctx), ensure_ascii=False, separators=(',', ':')))
+        write(out / ctx['well_dir'].strip('/') / 'tags' / 'index.html',
+              shell(ctx, title='How each tag is assigned · Bakken Subsurface',
+                    description='Activity, production pattern and record tags on North Dakota well pages: what each one means and the rule that assigns it.',
+                    path=f'{ctx["well_dir"]}/tags/', body=tg.dictionary_page(ctx)))
     if site:
         write(out / 'stamp.json', wjson.stamp(ctx, report, layer_date))
         # Where each township's sections lie, for land feeds (/feeds/changes.xml?t=&r=&s= on the site; scripts/wells/sections.py)
@@ -943,10 +962,11 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
         rows.append([w['name'], w['api'], None if w.get('state') == 'MT' else int(w['file']), op_index[w['operator_slug']], co_index[w['county_slug']],
                      status_index[w['status']], type_index[w['type']],
                      round(w['lat'], 5) if w['lat'] is not None else None, round(w['lon'], 5) if w['lon'] is not None else None,
-                     None if w['slug'] == derived else w['slug']])
+                     None if w['slug'] == derived else w['slug'], tg.index_code(w)])
     wells_archive = next((a['file'] for a in report['archives'] if a['kind'] == 'wells'), 'OGD_Wells.zip')
     index = {'generated': started.replace(microsecond=0).isoformat().replace('+00:00', 'Z'), 'source': {'file': wells_archive, 'date': source_date},
-             'fields': ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug'],
+             # act: the activity code ('A14' Active 14, 'N4' Not active 4, 'R30' Not reported 30; + = at least), None without one (tags.py)
+             'fields': ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug', 'act'],
              'townships': [f'{tw["t"]}-{tw["r"]}' for tw in townships.values() if tw.get('state', 'ND') == 'ND'],
              'operators': [operators[s]['name'] for s in op_slugs], 'counties': [counties[s]['name'] for s in co_slugs],
              'countyStates': [counties[s].get('state') or 'ND' for s in co_slugs],
@@ -970,6 +990,8 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
     lastmod = layer_date or source_date
     page_urls = [(f'{base_url}/', lastmod), (f'{base_url}/operators/', lastmod), (f'{base_url}/counties/', lastmod)]
     page_urls += [(f'{base_url}/operators/{s}/', lastmod) for s in op_slugs] + [(f'{base_url}/counties/{s}/', lastmod) for s in co_slugs]
+    if has_tags:
+        page_urls.append((f'{base_url}{ctx["well_dir"]}/tags/', lastmod))
     write(out / 'sitemap-pages.xml', sitemap_urlset(page_urls))
     sitemaps = [f'{base_url}/sitemap-pages.xml']
     township_urls = [(f'{base_url}/townships/', lastmod)] + [(f'{base_url}/townships/{tw["slug"]}/', lastmod) for tw in townships.values()]
@@ -1019,6 +1041,9 @@ def build(source: Path, out: Path, base_url: str, *, limit=None, summary: Path |
                         **prod_stats} if prod_data else None),
         'frac': ({'file': Path(frac).name, 'generated': frac_data.get('generated'), 'source': frac_data.get('source'),
                   'counts': frac_data.get('counts'), **frac_stats} if frac_data else None),
+        'pattern': ({'file': Path(pattern).name, 'generated': pattern_data.get('generated'), 'rules': (pattern_data.get('rules') or {}).get('version'),
+                     'source': pattern_data.get('source'), 'counts': pattern_data.get('counts')} if pattern_data else None),
+        'tags': ({'rules': tg.RULES, **tag_stats} if has_tags else None),
         'seconds': round((datetime.now(timezone.utc) - started).total_seconds(), 1),
     })
     write(out / 'build.json', json.dumps(report, indent=2, default=str) + '\n')
@@ -1049,6 +1074,12 @@ def markdown_summary(report):
                   f'{pdf_text})']
     else:
         lines += ['- No production feed (`--production` not given): no production panels']
+    if report.get('tags'):
+        t = report['tags']
+        acts = ', '.join(f'{k} {v:,}' for k, v in sorted(t.get('activity', {}).items())) or 'none'
+        pats = (', '.join(f'{k} {v:,}' for k, v in sorted(t.get('pattern', {}).items())) or 'none') if report.get('pattern') else 'no `--pattern` file'
+        lines += [f'- **Tags** ({t["rules"]}) on {t["wellsWithTags"]:,} wells. Activity: {acts}. Pattern: {pats}. '
+                  f'Caveats: {", ".join(f"{k} {v:,}" for k, v in sorted(t.get("caveats", {}).items())) or "none"}']
     lines += [f'- **{report["townships"]:,} townships** with {report["sectionsWithWells"]:,} sections holding wells; {report["wellsWithTownship"]:,} wells have a parsed legal location']
     lines += ['']
     for archive in report['archives']:
@@ -1094,6 +1125,8 @@ def main(argv=None) -> int:
     parser.add_argument('--data', type=Path, help='well-index-data.json.gz from the pipeline: adds spacing-unit and order pages')
     parser.add_argument('--production', type=Path, help='well-production.json.gz from the pipeline: adds the production panel to well pages')
     parser.add_argument('--frac', type=Path, help='well-frac.json.gz from scripts/wells/fracfocus.py: adds the Frac jobs panel to well pages')
+    parser.add_argument('--pattern', type=Path, help='well-pattern.json.gz (one production-pattern tag key per well): adds the pattern tag to the Tags panel; '
+                                                       'activity tags need only --production (scripts/wells/tags.py)')
     parser.add_argument('--generator', help='commit the generator runs from, recorded in build.json (GITHUB_SHA)')
     parser.add_argument('--site-verification', default=os.environ.get('GOOGLE_SITE_VERIFICATION'),
                         help='content of the google-site-verification meta tag Search Console asked for (default: $GOOGLE_SITE_VERIFICATION)')
@@ -1105,7 +1138,7 @@ def main(argv=None) -> int:
         parser.error('--source and --out are required (or use --inspect)')
     try:
         report = build(args.source, args.out, args.base_url, limit=args.limit, summary=args.summary, data=args.data, generator=args.generator,
-                       site_verification=args.site_verification, production=args.production, frac=args.frac, layout=args.layout, montana=args.montana,
+                       site_verification=args.site_verification, production=args.production, frac=args.frac, pattern=args.pattern, layout=args.layout, montana=args.montana,
                        previous_index=args.previous_index, previous_changes=args.previous_changes, land_index=args.land_index)
     except (BuildError, FileNotFoundError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)

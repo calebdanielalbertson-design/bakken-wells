@@ -57,6 +57,32 @@ class DiffTest(unittest.TestCase):
         mt['wells'][4][5] = 2                                 # a Montana status keeps the Board's own words
         self.assertEqual(chg.diff(AFTER, mt)[0]['to'], 'PA')
 
+    def test_stopped_and_restarted_producing(self):
+        def with_act(codes):
+            data = copy.deepcopy(AFTER)
+            data['fields'] = FIELDS + ['act']
+            for row, code in zip(data['wells'], codes):
+                row.append(code)
+            return data
+        before = with_act(['N2', 'N11', 'N7', 'A30', None])
+        after = with_act(['N3', 'N12', 'A1', 'A31', None])
+        events = chg.diff(before, after)
+        self.assertEqual([(e['type'], e['slug'], e['what'], e['from'], e['to']) for e in events], [      # sorted by well name
+            ('production', '33-053-00001', 'off-3', 'Not active 2', 'Not active 3'),
+            ('production', '33-053-00003', 'back-on', 'Not active 7', 'Active 1'),
+            ('production', '33-053-00002', 'off-12', 'Not active 11', 'Not active 12')])
+        self.assertEqual([e['months'] for e in events], [3, 7, 12])
+        # the live index from before the tags has no act column: nothing to compare, no events
+        self.assertEqual(chg.diff(AFTER, after), [])
+        # a run that only grows is not an event
+        self.assertEqual(chg.diff(after, with_act(['N4', 'N13', 'A2', 'A32', None])), [])
+        feed = chg.update(None, events, day='2026-12-20', production={}, had_previous=True)
+        self.assertEqual(feed['days'][0]['counts']['production'], 3)
+        body = chg.page_body(feed, well_root='/wells')
+        self.assertIn('Stopped or restarted producing', body)
+        self.assertIn('Oil or gas again after 7 monthly reports without (Active 1)', body)
+        self.assertIn('No oil or gas for 12 monthly reports in a row (Not active 12)', chg.atom(feed, well_root_url='https://bakkensubsurface.com/wells'))
+
 
 class FeedTest(unittest.TestCase):
     def test_days_merge_trim_and_notes(self):
@@ -67,7 +93,7 @@ class FeedTest(unittest.TestCase):
         feed = chg.update(first, events, day='2026-11-27', production={'ND': '2026-09', 'MT': '2026-08'}, had_previous=True)
         self.assertEqual([d['date'] for d in feed['days']], ['2026-11-27', '2026-11-26'])
         today = feed['days'][0]
-        self.assertEqual(today['counts'], {'new': 1, 'status': 1, 'operator': 1, 'renamed': 1, 'removed': 1})
+        self.assertEqual(today['counts'], {'new': 1, 'status': 1, 'production': 0, 'operator': 1, 'renamed': 1, 'removed': 1})
         self.assertEqual(today['total'], 5)
         self.assertEqual(today['notes'], [{'type': 'production', 'state': 'ND', 'from': '2026-08', 'to': '2026-09'}])
         again = chg.update(feed, events[:2], day='2026-11-27', production={'ND': '2026-09'}, had_previous=True)

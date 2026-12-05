@@ -9,15 +9,15 @@ const index = {
   types: ['OG', 'SWD'],
   statusGloss: {A: 'Active', PA: 'Plugged and abandoned', LOC: 'Permitted location, not yet drilled'},
   typeGloss: {OG: 'Oil and gas'},
-  // name, api, file, op, county, status, type, lat, lon, slug
+  // name, api, file, op, county, status, type, lat, lon, slug, act
   wells: [
-    ['HAWKINSON 1-21H', '3305304567', 21994, 0, 0, 0, 0, 47.81, -103.21, null],
-    ['HAWKINSON 2-21H', '3305304568', 21995, 0, 0, 0, 0, 47.81, -103.21, null],
-    ['HANSON 1-2H', '3310501234', 31234, 1, 1, 1, 0, 48.1, -103.6, null],
-    ['OWAN 3-14H', '3305309999', 29999, 0, 0, 0, 0, 47.9, -103.1, null],
-    ['SORENSON FEDERAL 44-7TFH', '3306100001', 40001, 2, 2, 2, 0, null, null, null],
-    ['', '', 50000, 2, 2, 0, 1, 48.0, -102.0, 'file-50000'],
-    ['ROLFSRUD 12-1H', '3305300002', 33333, 0, 0, 0, 0, 47.7, -103.3, '33-053-00002-33333'],
+    ['HAWKINSON 1-21H', '3305304567', 21994, 0, 0, 0, 0, 47.81, -103.21, null, 'A14'],
+    ['HAWKINSON 2-21H', '3305304568', 21995, 0, 0, 0, 0, 47.81, -103.21, null, 'N4+'],
+    ['HANSON 1-2H', '3310501234', 31234, 1, 1, 1, 0, 48.1, -103.6, null, 'R30'],
+    ['OWAN 3-14H', '3305309999', 29999, 0, 0, 0, 0, 47.9, -103.1, null, null],
+    ['SORENSON FEDERAL 44-7TFH', '3306100001', 40001, 2, 2, 2, 0, null, null, null, null],
+    ['', '', 50000, 2, 2, 0, 1, 48.0, -102.0, 'file-50000', null],
+    ['ROLFSRUD 12-1H', '3305300002', 33333, 0, 0, 0, 0, 47.7, -103.3, '33-053-00002-33333', null],
   ],
 };
 assert.equal(FIELDS.length, index.wells[0].length);

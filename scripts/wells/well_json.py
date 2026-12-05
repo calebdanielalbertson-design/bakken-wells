@@ -2,8 +2,8 @@
 
 Each well gets /wells/<slug>/well.json beside its page, served from Workers KV like the page and by the site's API
 (bakken-site worker/api.js, GET /api/v1/wells/{api}). It carries what the page shows and nothing more:
-the state's record, the published location, the monthly production the page charts, Montana's completion block,
-and the nearest wells. Spacing units and hearing orders are left out of the bulk files on purpose.
+the state's record, the published location, the monthly production the page charts, the page's tags (tags.py),
+Montana's completion block, and the nearest wells. Spacing units and hearing orders are left out of the bulk files on purpose.
 
 No build or retrieval date is written here: those change every day and would make every one of the 86,000 files
 differ from yesterday's, so each daily publish would rewrite them all. The dates live in /wells/stamp.json, which
@@ -15,6 +15,8 @@ the Montana index rewrote the 19,982 Montana well files with production even whe
 from __future__ import annotations
 
 import json
+
+from wells import tags as tg
 
 VERSION = 1
 SITE = 'https://bakkensubsurface.com'
@@ -68,6 +70,7 @@ def production_block(w, ctx) -> dict | None:
 
 def well_record(w, ctx, *, status_text, type_text) -> dict:
     montana = w.get('state') == 'MT'
+    tags = tg.tags_block(w, ctx)          # only on a well that has tags, so a well without them keeps the file it had
     record = {
         'version': VERSION,
         'slug': w['slug'],
@@ -88,6 +91,7 @@ def well_record(w, ctx, *, status_text, type_text) -> dict:
         'confidential': bool(w.get('confidential')),
         'facts': {FACT_KEYS[k]: (_number(v) if k in NUMERIC else v) for k, v in (w.get('extras') or {}).items() if k in FACT_KEYS},
         'production': production_block(w, ctx),
+        **({'tags': tags} if tags else {}),
         'nearby': [{'slug': other['slug'], 'name': other.get('display_name'), 'operator': other.get('operator') or None,
                     'state': other.get('state') or 'ND', 'miles': round(miles, 2)} for miles, other in w.get('nearby') or []],
         'page': f'{ctx["base_url"]}{ctx["well_dir"]}/{w["slug"]}/',

@@ -211,14 +211,15 @@ class BuildTests(unittest.TestCase):
 
     def test_search_index_matches_search_js_layout(self):
         index = json.loads((self.out / 'wells' / 'index.json').read_text(encoding='utf-8'))
-        self.assertEqual(index['fields'], ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug'])
+        self.assertEqual(index['fields'], ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug', 'act'])
         self.assertEqual(len(index['wells']), 121)
         row = next(r for r in index['wells'] if r[0] == 'HAWKINSON 1-21H')
         self.assertEqual(index['statuses'][row[5]], 'A')
         self.assertIsNone(row[9])                                  # slug derivable from the API
         self.assertEqual(index['statusGloss']['PA'], 'Plugged and abandoned')
         js = (self.out / 'assets' / 'search.js').read_text(encoding='utf-8')
-        self.assertIn("export const FIELDS = ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug'];", js)
+        self.assertIn("export const FIELDS = ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug', 'act'];", js)
+        self.assertIsNone(row[10])                                 # no production feed in this build: no activity code
 
     def test_sitemaps_and_robots(self):
         ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}

@@ -34,8 +34,9 @@ export const mapLinks = (lat, lon, name = '') => ({
 });
 
 // Column order of index.wells rows, written by scripts/wells/build_well_pages.py. status and
-// type are indexes into index.statuses / index.types; slug is null when it equals formatApi(api).
-export const FIELDS = ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug'];
+// type are indexes into index.statuses / index.types; slug is null when it equals formatApi(api);
+// act is the activity code ('A14' Active 14, 'N4' Not active 4, 'R30' Not reported 30) or null (scripts/wells/tags.py).
+export const FIELDS = ['name', 'api', 'file', 'op', 'county', 'status', 'type', 'lat', 'lon', 'slug', 'act'];
 
 // A township typed as "153-91", "153n 91w", "t153n r91w" or "sec 28 t153n r91w" links straight to its
 // page when the index lists it (index.townships holds "<township>-<range>" keys). Plain digits such as a
