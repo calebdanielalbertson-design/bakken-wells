@@ -435,5 +435,5 @@ def transition(before, after) -> dict | None:
         return None
     if b_state == 'N' and b_n >= BACK_ON_AFTER:
         return {'what': 'back-on', 'months': b_n, **labels,
-                'text': f'Oil or gas again after {"at least " if b[3] else ""}{b_n} monthly reports without'}
+                'text': f'Oil or gas again after {"at least " if b[3] else ""}{b_n} monthly reports with none'}
     return None

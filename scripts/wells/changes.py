@@ -6,7 +6,7 @@ difference as an event:
     new       a well record that was not there yesterday (in North Dakota mostly new permits)
     status    the state's status changed (permitted to drilling, active to inactive, plugged ...)
     production  a North Dakota well passed 3 or 12 monthly reports with no oil or gas, or has oil or gas again after 3 or
-              more without (the index's `act` column, scripts/wells/tags.py); these come on the day a production month is added
+              more with none (the index's `act` column, scripts/wells/tags.py); these come on the day a production month is added
     operator  the operator of record changed
     renamed   the well name changed
     removed   a record the state no longer lists
@@ -167,7 +167,7 @@ def update(previous_feed, events, *, day: str, production: dict, had_previous: b
                       'permits), status, operator and name changes, and records the state no longer lists, from comparing each '
                       'build with the one before. A day is the build date (UTC), not the date the state made the change. '
                       'Type "production" (North Dakota): a well passed 3 or 12 monthly reports in a row with no oil or gas '
-                      '(what: off-3, off-12) or has oil or gas again after 3 or more without (what: back-on); from and to are its '
+                      '(what: off-3, off-12) or has oil or gas again after 3 or more with none (what: back-on); from and to are its '
                       'activity tags, explained at /wells/tags.json. These come on the day a production month is added.'),
             'productionThrough': {**before, **{k: v for k, v in (production or {}).items() if v}},
             'days': days}

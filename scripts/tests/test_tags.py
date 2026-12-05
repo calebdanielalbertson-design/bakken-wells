@@ -265,8 +265,8 @@ class BuildTests(unittest.TestCase):
         events = [e for e in feed['days'][0]['changes'] if e['type'] == 'production']
         self.assertEqual([(e['what'], e['from'], e['to'], e['months']) for e in events], [('back-on', 'Not active 5', 'Active 3', 5)])
         self.assertEqual(feed['days'][0]['counts']['production'], 1)
-        self.assertEqual(events[0]['text'], 'Oil or gas again after 5 monthly reports without')
-        self.assertIn('Oil or gas again after 5 monthly reports without (Active 3)', (out / 'changes' / 'index.html').read_text(encoding='utf-8'))
+        self.assertEqual(events[0]['text'], 'Oil or gas again after 5 monthly reports with none')
+        self.assertIn('Oil or gas again after 5 monthly reports with none (Active 3)', (out / 'changes' / 'index.html').read_text(encoding='utf-8'))
 
     def test_without_the_feed_or_the_file_nothing_is_added(self):
         root = Path(self.tmp.name)

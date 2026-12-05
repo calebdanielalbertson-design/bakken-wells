@@ -80,7 +80,7 @@ class DiffTest(unittest.TestCase):
         self.assertEqual(feed['days'][0]['counts']['production'], 3)
         body = chg.page_body(feed, well_root='/wells')
         self.assertIn('Stopped or restarted producing', body)
-        self.assertIn('Oil or gas again after 7 monthly reports without (Active 1)', body)
+        self.assertIn('Oil or gas again after 7 monthly reports with none (Active 1)', body)
         self.assertIn('No oil or gas for 12 monthly reports in a row (Not active 12)', chg.atom(feed, well_root_url='https://bakkensubsurface.com/wells'))
 
 
