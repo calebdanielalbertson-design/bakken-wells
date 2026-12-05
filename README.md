@@ -239,6 +239,55 @@ The first file (December 2026) is from the download of November 14, 2026: 18,785
 17,680 North Dakota wells and 1,004 on Montana wells, with jobs ending through November 4, 2026.
 Refresh it whenever a new download is saved.
 
+## Tags
+
+Each North Dakota well page can carry a **Tags** panel (`scripts/wells/tags.py`): short labels this
+site works out for the well, each by a stated rule, with one sentence saying what it rests on. They
+are not an official record and not a forecast. Three families:
+
+- **Activity.** `Active 14` or `Not active 4`: the number of monthly reports in a row, counted back
+  from the latest one, with oil or gas, or with none. A month counts as producing when oil or gas is
+  above zero, so a dry gas well is active. `Not reported 30` is a well the last 30 reports do not
+  list (plugged wells drop out), and a well whose latest figures are withheld is `Activity unknown`.
+  A plus sign (`Active 14+`) means at least that many: the month before the run has no figures, or
+  the well's own figures in the reports start there. Injection, disposal and source wells get no
+  activity tag. The count comes from the free production feed (`--production`) in every build, so
+  it moves by itself when a month is added. It is a count, not the state's status: the two are kept
+  on different dates, and a well listed Active with six or more months of nothing is flagged.
+- **Production pattern.** How the well produced over its first 24 months: Early shut-in, Delayed
+  peak, Steep decline, Shallow decline with a high water cut, or Shallow decline with a low water
+  cut, by five rules applied in order. These come from `well-pattern.json.gz` (`--pattern`), a file
+  the project makes from its production-pattern study and uploads to the `well-index-data` release
+  by hand. It holds one tag key per well and the rules with their thresholds: no volumes, rates or
+  ratios. `changed.py` treats a newer file as a reason to rebuild. Without the file the panel
+  carries the other two families.
+- **About the record.** First months withheld, months unknown, years reported only inside a unit
+  total, pools summed, and a status the reports disagree with.
+
+Where the tags go:
+
+| Place | What |
+|---|---|
+| Well page | The Tags panel, above Production |
+| `well.json` | `tags`: `keys` (every tag key, for filtering), `activity` (`state`, `months`, `atLeast`, `since`, `asOf`, `lastProduced`, `code`, `label`), `pattern`, `caveats` |
+| `/wells/tags.json`, `/wells/tags/` | The dictionary: every tag, what it means and its rule, for programs and for people |
+| `/wells/index.json` | `act`, the last column: the activity code (`A14`, `N4`, `R30`, `+` for at least) or null |
+| `/wells/changes/` | Type `production`: a well passing 3 or 12 months not active (`what: off-3`, `off-12`), or active again after 3 or more (`back-on`) |
+
+The activity state is stored as two fields, a state and a whole number of months, so a program can
+sort and filter on it ("not active six months or more") without parsing the label. The label on the
+page reads `Not active 4`, not `NA 4`, because spreadsheets and data tools read the letters NA as an
+empty cell.
+
+A well without tags keeps the page and the `well.json` it had, and nothing in the tags carries a
+build date, so the daily publish rewrites a well only when its tags change: once a month for a
+producing well, when the production feed gains a month. The first build with tags compares against
+an index that has no `act` column and so records no events; they start with the next production
+month. The site's Worker has to know the `production` event type before this is published
+(bakken-site `worker/api.js`, `worker/feeds.js`, `worker/mcp.js`).
+
+Montana wells carry no tags in this version.
+
 ## bakkensubsurface.com/wells/: both states, served by the site's Worker
 
 GitHub Pages caps a site at 1 GB, and this index was already at 914 MB with North Dakota alone. So the same pages are also built for bakkensubsurface.com/wells/ (Caleb's decision, 25 November 2026), where Montana's 42,050 wells join them.
@@ -335,7 +384,7 @@ holds a four-unit `well-index-data.json.gz`; pass it (or the real file from the 
 `--data` to build the unit and order pages too.
 
 Tests: `python -m unittest discover -s scripts/tests` (reader, builder, fixtures, nearby wells,
-units and orders, production panel and its parity with the browser module), `node tests/test_well_search.mjs`
+units and orders, production panel and its parity with the browser module, tags), `node tests/test_well_search.mjs`
 (fuzzy search), `node tests/test_production.mjs` (the browser module: decoding, derived series,
 the strip, the Arps fit, the CSV) and `node tests/test_compare.mjs` (the comparison module: per-well
 figures, the median, the multi-line chart). Python 3.12 and Node 22; no packages.

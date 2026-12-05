@@ -5,6 +5,8 @@ difference as an event:
 
     new       a well record that was not there yesterday (in North Dakota mostly new permits)
     status    the state's status changed (permitted to drilling, active to inactive, plugged ...)
+    production  a North Dakota well passed 3 or 12 monthly reports with no oil or gas, or has oil or gas again after 3 or
+              more with none (the index's `act` column, scripts/wells/tags.py); these come on the day a production month is added
     operator  the operator of record changed
     renamed   the well name changed
     removed   a record the state no longer lists
@@ -24,6 +26,8 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
 
+from wells import tags as tg
+
 VERSION = 1
 KEEP_DAYS = 45
 DAY_EVENT_LIMIT = 3000      # a day with more (a re-keyed layer, say) keeps its counts and the first events only
@@ -32,8 +36,9 @@ PAGE_ROWS = 150
 SITE = 'https://bakkensubsurface.com'
 # The site's Worker filters this feed by well, operator, county or area (bakken-site worker/feeds.js): the follow links.
 FOLLOW_FEED = SITE + '/feeds/changes.xml'
-KINDS = [('new', 'New wells and permits'), ('status', 'Status changes'), ('operator', 'Operator changes'),
-         ('renamed', 'Renamed'), ('removed', 'No longer listed')]
+KINDS = [('new', 'New wells and permits'), ('status', 'Status changes'), ('production', 'Stopped or restarted producing'),
+         ('operator', 'Operator changes'), ('renamed', 'Renamed'), ('removed', 'No longer listed')]
+CHANGE_KINDS = ('status', 'production', 'operator', 'renamed')      # an event of these kinds reads 'from → to'
 esc = html.escape
 
 
@@ -42,9 +47,12 @@ def follow_url(**params) -> str:
     return FOLLOW_FEED + '?' + urlencode({k: v for k, v in params.items() if v})
 
 
-def follow_line(url: str, what: str, *, well: bool = False) -> str:
-    """The Follow link under a page's heading."""
+def follow_line(url: str, what: str, *, well: bool = False, production: bool = False) -> str:
+    """The Follow link under a page's heading. production: the well has an activity tag, so its feed can also carry
+    stop and restart events. Every other page keeps the wording it had, so tags rewrite only the pages that have them."""
     kinds = 'Status, operator and name changes' if well else 'New permits, status and operator changes'
+    if well and production:
+        kinds = 'Status, production, operator and name changes'
     return (f'<p class="follow-line"><a href="{esc(url)}">Follow changes to {esc(what)}</a> '
             f'<small>{kinds} in a feed reader, no sign-up · <a href="{SITE}/follow/">how it works</a></small></p>')
 
@@ -75,7 +83,8 @@ def format_api(api):
 
 
 def records(index) -> dict:
-    """slug -> {name, api, operator, county, state, status, statusText} from a search index (build_well_pages)."""
+    """slug -> {name, api, operator, county, state, status, statusText, act} from a search index (build_well_pages).
+    act is the activity code (tags.py); an index from before the tags has none."""
     if not index or 'wells' not in index:
         return {}
     f = {name: i for i, name in enumerate(index['fields'])}
@@ -93,6 +102,7 @@ def records(index) -> dict:
             'operator': ops[row[f['op']]] if row[f['op']] is not None else None,
             'county': counties[county_i] if county_i is not None else None,
             'status': status, 'statusText': (gloss.get(status, status) if state == 'ND' else status),
+            'act': row[f['act']] if 'act' in f and len(row) > f['act'] else None,
         }
     return out
 
@@ -114,6 +124,9 @@ def diff(previous_index, index) -> list[dict]:
             continue
         if old['status'] != rec['status']:
             event('status', slug, rec, **{'from': old['statusText'], 'to': rec['statusText']})
+        moved = tg.transition(old.get('act'), rec.get('act'))      # None unless both indexes carry a code for the well
+        if moved:
+            event('production', slug, rec, **moved)
         if old['operator'] != rec['operator']:
             event('operator', slug, rec, **{'from': old['operator'], 'to': rec['operator']})
         if old['name'] != rec['name']:
@@ -155,7 +168,10 @@ def update(previous_feed, events, *, day: str, production: dict, had_previous: b
     return {'version': VERSION, 'updated': day, 'keepDays': KEEP_DAYS,
             'about': ('Day-by-day differences in the bakkensubsurface.com well index: new well records (in North Dakota mostly new '
                       'permits), status, operator and name changes, and records the state no longer lists, from comparing each '
-                      'build with the one before. A day is the build date (UTC), not the date the state made the change.'),
+                      'build with the one before. A day is the build date (UTC), not the date the state made the change. '
+                      'Type "production" (North Dakota): a well passed 3 or 12 monthly reports in a row with no oil or gas '
+                      '(what: off-3, off-12) or has oil or gas again after 3 or more with none (what: back-on); from and to are its '
+                      'activity tags, explained at /wells/tags.json. These come on the day a production month is added.'),
             'productionThrough': {**before, **{k: v for k, v in (production or {}).items() if v}},
             'days': days}
 
@@ -174,6 +190,15 @@ def _summary(entry) -> str:
     return '; '.join(parts) or 'no changes'
 
 
+def _change(e) -> str:
+    """What an event says: its own words when it has them (production), else 'from → to', else the status."""
+    if e.get('text'):
+        return f'{e["text"]} ({e["to"]})' if e.get('to') else e['text']
+    if e.get('from') is not None and e.get('to') is not None:
+        return f'{e["from"]} → {e["to"]}'
+    return e.get('status') or ''
+
+
 def page_body(feed, *, well_root: str) -> str:
     days = feed['days'][:PAGE_DAYS]
     blocks = []
@@ -187,11 +212,11 @@ def page_body(feed, *, well_root: str) -> str:
             body = ''.join(
                 f'<tr><td><a href="{well_root}/{esc(e["slug"])}/">{esc(e["name"] or e["slug"])}</a></td>'
                 f'<td>{esc(e["operator"] or "")}</td><td>{esc((e["county"] or "") + (", " + e["state"] if e["state"] else ""))}</td>'
-                f'<td>{esc(e["from"] + " → " + e["to"]) if e.get("from") is not None and e.get("to") is not None else esc(e["status"] or "")}</td></tr>'
+                f'<td>{esc(_change(e))}</td></tr>'
                 for e in shown)
             more = entry['counts'][kind] - len(shown)
             rows.append(f'<h3>{esc(label)} <small>{entry["counts"][kind]:,}</small></h3><div class="scroll"><table class="units changes"><thead><tr>'
-                        f'<th>Well</th><th>Operator</th><th>County</th><th>{"Change" if kind in ("status", "operator", "renamed") else "Status"}</th></tr></thead>'
+                        f'<th>Well</th><th>Operator</th><th>County</th><th>{"Change" if kind in CHANGE_KINDS else "Status"}</th></tr></thead>'
                         f'<tbody>{body}</tbody></table></div>'
                         + (f'<p class="note">And {more:,} more in <a href="{well_root}/changes/index.json">the feed</a>.</p>' if more > 0 else ''))
         notes = ''.join(f'<p class="note">{esc(n["state"])} production now runs through {esc(n["to"])} (was {esc(n["from"])}).</p>'
@@ -200,8 +225,8 @@ def page_body(feed, *, well_root: str) -> str:
         blocks.append(f'<section class="panel" id="day-{entry["date"]}"><h2>{_label(entry["date"])}</h2>'
                       f'<p class="sub">{esc(_summary(entry))}.</p>{notes}{"".join(rows)}</section>')
     intro = ('<p class="eyebrow">Find a well · What changed</p><h1>What changed in the well records</h1>'
-             '<p class="lede">New wells and permits, status and operator changes, renamed wells and records the states no longer list, '
-             'found by comparing each daily build of the index with the one before.</p>'
+             '<p class="lede">New wells and permits, status and operator changes, wells that stop or restart producing, renamed wells and records '
+             'the states no longer list, found by comparing each daily build of the index with the one before.</p>'
              f'<p class="note">A day is the date of the build, not the date the state recorded the change. The last {KEEP_DAYS} days are in '
              f'<a href="{well_root}/changes/index.json">the feed (JSON)</a> and <a href="{well_root}/changes/feed.xml">the Atom feed</a> for a reader, '
              'and at <code>/api/v1/changes</code>. To follow one well, operator, county or area, '
@@ -214,7 +239,7 @@ def atom(feed, *, well_root_url: str) -> str:
     entries = []
     for entry in feed['days']:
         lines = [f'{e["name"] or e["slug"]} ({e["county"] or "?"}, {e["state"]}): '
-                 + (f'{e["from"]} → {e["to"]}' if e.get('from') is not None and e.get('to') is not None else (e['status'] or e['type']))
+                 + (_change(e) or e['type'])
                  for e in entry['changes'][:25]]
         content = f'<p>{esc(_summary(entry))}.</p>' + ('<ul>' + ''.join(f'<li>{esc(x)}</li>' for x in lines) + '</ul>' if lines else '')
         entries.append(
